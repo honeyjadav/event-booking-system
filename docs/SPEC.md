@@ -1,0 +1,277 @@
+# Specification: Event Ticket Booking System
+
+Each requirement has an ID. Test names and commit messages use these IDs, for example `[BKG-4]`.
+
+**Test types:** **Unit** calls a service function directly against a test MongoDB. **API** sends HTTP requests through Supertest.
+
+---
+
+## 1. Conventions
+
+### 1.1 Roles
+| Role | Can do |
+|---|---|
+| `user` (default) | Register, log in, view and search events, book, view own bookings, cancel own bookings |
+| `admin` | Everything a user can, plus create, update and delete events and add seats |
+
+- A role is never accepted from a request body. Admins are created with a seed script.
+
+### 1.2 Authentication
+- Token: JWT with payload `{ id, role }`, signed with `JWT_SECRET`, expires in 1 day.
+- Sent as the header `Authorization: Bearer <token>`.
+- All `/api/events` and `/api/bookings` routes require a valid token.
+
+### 1.3 Error response format
+Every error uses this shape:
+
+```json
+{ "error": { "code": "NOT_ENOUGH_SEATS", "message": "Only 3 seats are available", "details": [] } }
+```
+
+`details` is an array of field messages (used for validation errors) and is empty otherwise. Unexpected errors return 500 with `INTERNAL_ERROR` and a generic message. No stack trace is ever returned.
+
+### 1.4 Error codes and status codes
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Missing, malformed or out-of-range input |
+| 400 | `INVALID_ID` | A path id is not a valid ObjectId |
+| 401 | `UNAUTHORIZED` | No token supplied |
+| 401 | `INVALID_TOKEN` | Token is malformed, tampered with or expired |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password |
+| 403 | `FORBIDDEN` | Logged in but not an admin |
+| 403 | `NOT_BOOKING_OWNER` | Cancelling a booking that belongs to someone else |
+| 404 | `EVENT_NOT_FOUND` | Event id does not exist |
+| 404 | `BOOKING_NOT_FOUND` | Booking id does not exist |
+| 409 | `EMAIL_TAKEN` | Email already registered |
+| 409 | `DUPLICATE_EVENT_CODE` | Event code already used |
+| 409 | `NOT_ENOUGH_SEATS` | Requested tickets exceed seats available |
+| 409 | `EVENT_STARTED` | Event date and time has passed |
+| 409 | `ALREADY_CANCELLED` | Booking is already cancelled |
+| 409 | `EVENT_HAS_BOOKINGS` | Deleting an event that has confirmed bookings |
+| 500 | `INTERNAL_ERROR` | Anything unexpected |
+
+---
+
+## 2. Authentication
+
+### AUTH-1: Register a user
+- **Given** an email that is not registered
+- **When** `POST /api/auth/register` with `{ name, email, password }`
+- **Then** respond **201** with `{ token, user: { id, name, email, role } }`
+- The password is stored as a bcrypt hash and is never returned.
+- The role is always `user`. If the body contains `role: "admin"`, it is ignored.
+- Email is trimmed and lowercased before saving.
+- **Test:** Unit and API
+
+### AUTH-2: Register validation
+- **When** register is called with a missing name, an invalid email format, or a password shorter than 8 characters
+- **Then** respond **400** `VALIDATION_ERROR`, with `details` naming each bad field, and save nothing.
+- **Test:** Unit and API
+
+### AUTH-3: Duplicate email
+- **Given** a user with email `a@test.com` already exists
+- **When** someone registers with `A@test.com` (different case)
+- **Then** respond **409** `EMAIL_TAKEN`.
+- The unique index on `email` is the final guard. The service converts Mongo error `11000` into this error.
+- **Test:** Unit and API
+
+### AUTH-4: Login success
+- **Given** a registered user
+- **When** `POST /api/auth/login` with the correct email and password
+- **Then** respond **200** with `{ token, user }`.
+- **Test:** Unit and API
+
+### AUTH-5: Login failure
+- **When** login is called with an unknown email **or** a wrong password
+- **Then** respond **401** `INVALID_CREDENTIALS` with the **same message in both cases**, so the API doesn't reveal which emails exist.
+- **When** email or password is missing, respond **400** `VALIDATION_ERROR`.
+- **Test:** Unit and API
+
+### AUTH-6: Protected routes need a valid token
+- **When** a protected route is called with no `Authorization` header, respond **401** `UNAUTHORIZED`.
+- **When** the token is malformed, signed with another secret, or expired, respond **401** `INVALID_TOKEN`.
+- **When** the token is valid, `req.user = { id, role }` is set and the request continues.
+- **Test:** Unit (middleware) and API
+
+### AUTH-7: Admin-only routes
+- **When** a logged-in `user` calls an admin-only route, respond **403** `FORBIDDEN`.
+- `requireRole('admin')` must run after the auth middleware.
+- **Test:** Unit (middleware) and API
+
+---
+
+## 3. Events
+
+### Event fields
+| Field | Rule |
+|---|---|
+| `code` | required, trimmed, stored **uppercase**, unique |
+| `name` | required, non-empty string |
+| `venue` | required, non-empty string |
+| `category` | required, one of `concert`, `conference`, `sports`, `theatre` |
+| `date` | required, valid date and time (ISO string) |
+| `price` | required, number ≥ 0 |
+| `seatsAvailable` | required on create, integer ≥ 0 |
+| `id` | generated by MongoDB |
+
+### EVT-1: Create an event (admin)
+- **When** an admin calls `POST /api/events` with all required fields
+- **Then** respond **201** with the saved event.
+- Any valid date is accepted, including a past one, so tests can create past events through the API.
+- **Test:** Unit and API (user gets 403, no token gets 401)
+
+### EVT-2: Unique event code
+- **When** an event is created with a code that already exists (case-insensitive, because codes are stored uppercase)
+- **Then** respond **409** `DUPLICATE_EVENT_CODE`.
+- **When** an event is updated to use a code that belongs to a **different** event, respond **409** `DUPLICATE_EVENT_CODE`.
+- Updating an event and sending its **own** code is allowed.
+- The unique index is the final guard. The service converts Mongo error `11000`.
+- **Test:** Unit and API
+
+### EVT-3: Event validation
+- **When** create or update receives a missing required field, an unknown category, a negative price, a negative or non-integer `seatsAvailable`, or an invalid date
+- **Then** respond **400** `VALIDATION_ERROR`.
+- **Test:** Unit and API
+
+### EVT-4: List upcoming events
+- **When** an authenticated user calls `GET /api/events`
+- **Then** respond **200** with events where `date > now`, sorted by `date` ascending.
+- Past events are not returned.
+- Sold-out events (0 seats) **are** returned. The UI shows them as sold out.
+- **Test:** Unit and API
+
+### EVT-5: Search events
+- **When** an authenticated user calls `GET /api/events/search` with any combination of these query parameters:
+  | Param | Behaviour |
+  |---|---|
+  | `name` | case-insensitive partial match |
+  | `venue` | case-insensitive partial match |
+  | `category` | exact match |
+  | `from`, `to` | date range, inclusive |
+  | `minPrice`, `maxPrice` | price range, inclusive |
+- **Then** respond **200** with events matching **all** given filters (AND), upcoming only, sorted by date.
+- With no filters, it behaves like EVT-4.
+- User text is regex-escaped before being used in a query.
+- **400** `VALIDATION_ERROR` for a bad date, a non-numeric price, `from > to`, `minPrice > maxPrice`, or an unknown category.
+- **Test:** Unit (each filter alone, then combined) and API
+
+### EVT-6: Update an event (admin)
+- **When** an admin calls `PUT /api/events/:id` with any of `code, name, venue, category, date, price`
+- **Then** respond **200** with the updated event. Only the fields sent are changed.
+- `seatsAvailable` in the body is **ignored**. Seats change only through book, cancel and add-seats (BKG-1, BKG-10, EVT-8).
+- Changing the price does not affect existing bookings (BKG-2).
+- **404** `EVENT_NOT_FOUND`, **400** `INVALID_ID`, **403/401** as in AUTH-6 and AUTH-7.
+- **Test:** Unit and API
+
+### EVT-7: Delete an event (admin)
+- **When** an admin calls `DELETE /api/events/:id` and the event has no **confirmed** bookings
+- **Then** respond **204** and the event is removed.
+- **When** the event has at least one confirmed booking, respond **409** `EVENT_HAS_BOOKINGS` and keep the event. This protects the "My Bookings" page from pointing at a missing event.
+- **404** `EVENT_NOT_FOUND`, **400** `INVALID_ID`.
+- **Test:** Unit and API
+
+### EVT-8: Add seats (admin)
+- **When** an admin calls `POST /api/events/:id/add-seats` with `{ "seats": 50 }`
+- **Then** respond **200** with the updated event, with `seatsAvailable` increased by 50.
+- The increase uses `$inc`, so it is safe with parallel bookings.
+- `seats` must be an integer ≥ 1, otherwise **400** `VALIDATION_ERROR`.
+- **404** `EVENT_NOT_FOUND`.
+- **Test:** Unit and API
+
+---
+
+## 4. Bookings
+
+### Booking fields
+| Field | Rule |
+|---|---|
+| `user` | id of the user who booked |
+| `event` | id of the event |
+| `tickets` | integer ≥ 1 |
+| `totalPrice` | `event.price × tickets` at booking time |
+| `bookedAt` | date and time of booking |
+| `status` | `confirmed` or `cancelled`, default `confirmed` |
+| `cancelledAt` | set when cancelled |
+
+### BKG-1: Book tickets
+- **Given** an upcoming event with enough seats
+- **When** an authenticated user calls `POST /api/events/:id/book` with `{ "tickets": 2 }`
+- **Then** respond **201** with the booking. `seatsAvailable` goes down by 2 and a booking is stored with the user, event, tickets, `totalPrice`, `bookedAt` and `status: confirmed`.
+- Seats are reduced with **one atomic database update** (see BKG-6).
+- Booking exactly the remaining seats is allowed and leaves 0.
+- **Test:** Unit and API
+
+### BKG-2: Price is fixed at booking time
+- **Given** a booking was made when the price was 100
+- **When** an admin later changes the event price to 150
+- **Then** the booking's `totalPrice` is unchanged.
+- **Test:** Unit
+
+### BKG-3: Ticket count must be a whole number of at least 1
+- **When** `tickets` is missing, `0`, negative, `1.5`, a string such as `"2"` or `"abc"`, or `null`
+- **Then** respond **400** `VALIDATION_ERROR`. No seats change and no booking is stored.
+- **Test:** Unit and API
+
+### BKG-4: Tickets must not exceed seats available
+- **Given** an event with 3 seats
+- **When** a user books 4 tickets
+- **Then** respond **409** `NOT_ENOUGH_SEATS`. `seatsAvailable` stays 3 and no booking is stored.
+- **Given** an event with 0 seats, a booking of 1 ticket also returns `NOT_ENOUGH_SEATS`.
+- **Test:** Unit and API
+
+### BKG-5: Past events cannot be booked
+- **Given** an event whose `date <= now`
+- **When** a user tries to book it
+- **Then** respond **409** `EVENT_STARTED`. Seats do not change.
+- An unknown event id returns **404** `EVENT_NOT_FOUND`, and a malformed id returns **400** `INVALID_ID`.
+- Check order: validate tickets (BKG-3), run the atomic update, and if it matched nothing, load the event to choose the right error: not found, started, or not enough seats.
+- **Test:** Unit and API
+
+### BKG-6: No overselling under parallel requests
+- **Given** an event with 5 seats
+- **When** 10 users each book 1 ticket at the same moment
+- **Then** exactly 5 succeed, 5 get `NOT_ENOUGH_SEATS`, and final `seatsAvailable` is 0.
+- Implementation rule: the check and the decrease happen in one operation:
+  `findOneAndUpdate({ _id, date: { $gt: now }, seatsAvailable: { $gte: tickets } }, { $inc: { seatsAvailable: -tickets } })`
+- If saving the booking fails after seats were reduced, the seats are put back.
+- **Test:** Unit
+
+### BKG-7: View my bookings
+- **When** an authenticated user calls `GET /api/bookings/me`
+- **Then** respond **200** with that user's bookings only, newest first, with basic event details (`code, name, venue, date, category`). Both confirmed and cancelled bookings are included.
+- **Test:** Unit and API
+
+### BKG-8: Only the owner can cancel
+- **When** a user cancels a booking that belongs to another user
+- **Then** respond **403** `NOT_BOOKING_OWNER`. Nothing changes.
+- An unknown booking id returns **404** `BOOKING_NOT_FOUND`, and a malformed id returns **400** `INVALID_ID`.
+- **Test:** Unit and API
+
+### BKG-9: Cancel only before the event starts
+- **Given** a booking whose event has `date <= now`
+- **When** the owner tries to cancel
+- **Then** respond **409** `EVENT_STARTED`. The booking stays confirmed and seats don't change.
+- **Test:** Unit and API
+
+### BKG-10: Cancel restores seats, and only once
+- **When** the owner cancels a confirmed booking before the event starts
+- **Then** respond **200** with the booking (`status: cancelled`, `cancelledAt` set), and `seatsAvailable` increases by the booking's `tickets`.
+- **When** the booking is already cancelled, respond **409** `ALREADY_CANCELLED` and do not change seats.
+- Implementation rule: first flip the status with `findOneAndUpdate({ _id, status: 'confirmed' }, { status: 'cancelled' })`, and only if that matched, `$inc` the seats back. Two cancel clicks cannot restore seats twice.
+- Check order: booking exists (404), owner (403), already cancelled (409), event started (409), then the status flip and seat restore.
+- **Test:** Unit (including two parallel cancels, where seats are restored once) and API
+
+---
+
+## 5. Traceability (fill in as you go)
+
+| Spec | Unit test file | API test file | Red commit | Green commit |
+|---|---|---|---|---|
+| AUTH-1…5 | `tests/unit/authService.test.js` | `tests/api/auth.test.js` | | |
+| AUTH-6, 7 | `tests/unit/authMiddleware.test.js` | `tests/api/auth.test.js` | | |
+| EVT-1…8 | `tests/unit/eventService.test.js` | `tests/api/events.test.js` | | |
+| BKG-1…6 | `tests/unit/bookingService.test.js` | `tests/api/bookings.test.js` | | |
+| BKG-7…10 | `tests/unit/bookingService.test.js` | `tests/api/bookings.test.js` | | |
+
+## 6. Out of scope
+Payments, seat maps, email notifications, refresh tokens, password reset, and pagination.
