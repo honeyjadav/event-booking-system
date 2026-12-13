@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const jsonOptions = require("./jsonOptions");
 
 const CATEGORIES = ["concert", "conference", "sports", "theatre"];
 
@@ -20,14 +21,7 @@ const eventSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-    toJSON: {
-      virtuals: true, // adds `id`
-      versionKey: false, // drops __v
-      transform: (doc, ret) => {
-        delete ret._id;
-        return ret;
-      },
-    },
+    toJSON: jsonOptions
   }
 );
 
