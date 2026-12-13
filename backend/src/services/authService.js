@@ -4,6 +4,8 @@ const User = require("../models/User");
 const AppError = require("../utils/AppError");
 const { validateRegistration, validateLogin} = require("../validators/authValidator");
 
+const buildAuthResult = (user) => ({ user: toPublic(user), token: signToken(user) });
+
 const signToken = (user) =>
   jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || "1d",
@@ -26,7 +28,7 @@ async function register(input) {
     throw err;
   }
 
-  return { user: toPublic(user), token: signToken(user) };
+  return buildAuthResult(user);;
 }
 
 async function login(input) {
@@ -41,7 +43,7 @@ async function login(input) {
   if (!passwordMatches) {
     throw new AppError(401, "INVALID_CREDENTIALS", "Invalid email or password");
   }
-  return { user: toPublic(user), token: signToken(user) };
+  return buildAuthResult(user);
 }
 
 module.exports = { register, login, signToken, toPublic };
