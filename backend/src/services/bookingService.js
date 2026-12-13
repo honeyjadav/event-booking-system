@@ -83,7 +83,7 @@ async function cancelBooking(userId, bookingId) {
   const cancelled = await Booking.findOneAndUpdate(
     { _id: bookingId, status: "confirmed" },
     { status: "cancelled", cancelledAt: new Date() },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!cancelled) throw alreadyCancelled(); // another request cancelled it a moment ago
 

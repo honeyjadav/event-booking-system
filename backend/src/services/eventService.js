@@ -94,7 +94,7 @@ async function addSeats(id, seats) {
   }
 
   // $inc is atomic: the database does the addition, so parallel requests can't overwrite each other
-  const event = await Event.findByIdAndUpdate(id, { $inc: { seatsAvailable: seats } }, { new: true });
+  const event = await Event.findByIdAndUpdate(id, { $inc: { seatsAvailable: seats } }, { returnDocument: "after" });
   if (!event) throw eventNotFound();
   return event;
 }
