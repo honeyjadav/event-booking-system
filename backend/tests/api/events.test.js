@@ -5,6 +5,7 @@ const Event = require("../../src/models/Event");
 const User = require("../../src/models/User");
 const { buildEvent, daysFromNow } = require("../helpers/factories");
 const { createUserWithToken } = require("../helpers/auth");
+const { seedSearchEvents } = require("../helpers/seed");
 
 let admin;
 let user;
@@ -103,6 +104,36 @@ describe("GET /api/events", () => {
 
   it("[AUTH-6] returns 401 without a token", async () => {
     const res = await request(app).get("/api/events");
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /api/events/search", () => {
+  beforeEach(seedSearchEvents);
+
+  it("[EVT-5] returns events matching all filters", async () => {
+    const res = await request(app)
+      .get("/api/events/search")
+      .query({ category: "concert", maxPrice: 400 })
+      .set("Authorization", user.authHeader);
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((e) => e.code)).toEqual(["JAZZ"]);
+  });
+
+  it("[EVT-5] returns 400 in the standard format for a bad filter", async () => {
+    const res = await request(app)
+      .get("/api/events/search")
+      .query({ minPrice: "abc" })
+      .set("Authorization", user.authHeader);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(res.body.error.details).toEqual([expect.objectContaining({ field: "minPrice" })]);
+  });
+
+  it("[AUTH-6] returns 401 without a token", async () => {
+    const res = await request(app).get("/api/events/search");
     expect(res.status).toBe(401);
   });
 });
