@@ -77,3 +77,45 @@ describe("POST /api/auth/register errors", () => {
     expect(res.body.error.details).toEqual([]);
   });
 });
+
+describe("POST /api/auth/login", () => {
+  beforeEach(async () => {
+    await request(app).post("/api/auth/register").send(validUser);
+  });
+
+  it("[AUTH-4] returns 200 with a token and the public user", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "asha@test.com", password: "secret123" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.token).toEqual(expect.any(String));
+    expect(res.body.user).toMatchObject({ email: "asha@test.com", role: "user" });
+    expect(res.body.user.password).toBeUndefined();
+  });
+
+  it("[AUTH-5] returns 401 INVALID_CREDENTIALS for a wrong password", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "asha@test.com", password: "wrong-password" });
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("INVALID_CREDENTIALS");
+  });
+
+  it("[AUTH-5] returns 401 INVALID_CREDENTIALS for an unknown email", async () => {
+    const res = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "nobody@test.com", password: "secret123" });
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("INVALID_CREDENTIALS");
+  });
+
+  it("[AUTH-5] returns 400 when the email or password is missing", async () => {
+    const res = await request(app).post("/api/auth/login").send({ email: "asha@test.com" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+});
