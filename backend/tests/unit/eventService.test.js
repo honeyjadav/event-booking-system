@@ -336,3 +336,56 @@ describe("eventService.deleteEvent", () => {
     });
   });
 });
+
+describe("eventService.addSeats", () => {
+  let event;
+  beforeEach(async () => {
+    event = await eventService.createEvent(buildEvent({ seatsAvailable: 100 }));
+  });
+
+  it("[EVT-8] increases seatsAvailable by the given amount", async () => {
+    const updated = await eventService.addSeats(event.id, 50);
+
+    expect(updated.seatsAvailable).toBe(150);
+    expect((await Event.findById(event.id)).seatsAvailable).toBe(150);
+  });
+
+  it("[EVT-8] works when the event is sold out", async () => {
+    const soldOut = await eventService.createEvent(buildEvent({ code: "FULL", seatsAvailable: 0 }));
+    const updated = await eventService.addSeats(soldOut.id, 10);
+    expect(updated.seatsAvailable).toBe(10);
+  });
+
+  it.each([[0], [-5], [2.5], ["10"], [null], [undefined], [NaN]])(
+    "[EVT-8] rejects seats = %p with 400 and leaves the count unchanged",
+    async (seats) => {
+      await expect(eventService.addSeats(event.id, seats)).rejects.toMatchObject({
+        statusCode: 400,
+        code: "VALIDATION_ERROR",
+        details: expect.arrayContaining([expect.objectContaining({ field: "seats" })]),
+      });
+      expect((await Event.findById(event.id)).seatsAvailable).toBe(100);
+    }
+  );
+
+  it("[EVT-8] returns 404 EVENT_NOT_FOUND for an unknown id", async () => {
+    const unknownId = new mongoose.Types.ObjectId().toString();
+    await expect(eventService.addSeats(unknownId, 10)).rejects.toMatchObject({
+      statusCode: 404,
+      code: "EVENT_NOT_FOUND",
+    });
+  });
+
+  it("[EVT-8] returns 400 INVALID_ID for a malformed id", async () => {
+    await expect(eventService.addSeats("abc", 10)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "INVALID_ID",
+    });
+  });
+
+  // Guard: shows why we use $inc instead of read-modify-save
+  it("[EVT-8] keeps every addition when admins add seats at the same time", async () => {
+    await Promise.all(Array.from({ length: 5 }, () => eventService.addSeats(event.id, 10)));
+    expect((await Event.findById(event.id)).seatsAvailable).toBe(150);
+  });
+});
