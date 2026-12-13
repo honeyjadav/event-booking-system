@@ -8,3 +8,7 @@ exports.createEvent = async (req, res) => {
 exports.listEvents = async (req, res) => {
   res.status(200).json(await eventService.listUpcoming());
 };
+
+exports.searchEvents = async (req, res) => {
+  res.status(200).json(await eventService.searchEvents(req.query));
+};

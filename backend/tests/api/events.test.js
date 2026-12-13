@@ -12,6 +12,7 @@ let user;
 
 beforeAll(async () => {
   await db.connect();
+  await db.clear();
   await Event.init();
   await User.init();
 });

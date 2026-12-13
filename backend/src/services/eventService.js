@@ -8,9 +8,10 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 async function createEvent(input) {
   validateNewEvent(input);
   const { code, name, venue, category, date, price, seatsAvailable } = input;
+  const normalizedCode = code.trim().toUpperCase();
 
   try {
-    return await Event.create({ code, name, venue, category, date, price, seatsAvailable });
+    return await Event.create({ code: normalizedCode, name, venue, category, date, price, seatsAvailable });
   } catch (err) {
     // 11000 = MongoDB duplicate key. The unique index is the real guard,
     // so this also holds when two admins submit the same code at once.

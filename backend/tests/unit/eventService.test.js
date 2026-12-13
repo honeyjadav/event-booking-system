@@ -6,6 +6,7 @@ const { seedSearchEvents } = require("../helpers/seed");
 
 beforeAll(async () => {
   await db.connect();
+  await db.clear();
   await Event.init(); // makes sure the unique index on `code` exists
 });
 afterEach(db.clear);
