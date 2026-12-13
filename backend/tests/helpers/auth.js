@@ -11,3 +11,7 @@ exports.createUserWithToken = async (role = "user") => {
   });
   return { user, authHeader: `Bearer ${signToken(user)}` };
 };
+
+/** Creates a plain user with a unique email, with no token. */
+exports.createUser = (email = "buyer@test.com", role = "user") =>
+  User.create({ name: email.split("@")[0], email, password: "not-used-in-these-tests", role });

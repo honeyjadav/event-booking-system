@@ -1,0 +1,55 @@
+const mongoose = require("mongoose");
+const db = require("../helpers/db");
+const { buildEvent, daysFromNow } = require("../helpers/factories");
+const { createUser } = require("../helpers/auth");
+const Event = require("../../src/models/Event");
+const User = require("../../src/models/User");
+const Booking = require("../../src/models/Booking");
+const eventService = require("../../src/services/eventService");
+const bookingService = require("../../src/services/bookingService");
+
+beforeAll(async () => {
+  await db.connect();
+  await Promise.all([Event.init(), User.init(), Booking.init()]);
+});
+afterEach(async () => {
+  jest.restoreAllMocks(); // undo any spy a test installed
+  await db.clear();
+});
+afterAll(db.disconnect);
+
+let buyer;
+let event;
+beforeEach(async () => {
+  buyer = await createUser();
+  event = await Event.create(buildEvent({ price: 500, seatsAvailable: 100 }));
+});
+
+const seatsOf = async (id) => (await Event.findById(id)).seatsAvailable;
+
+describe("bookingService.bookEvent", () => {
+  it("[BKG-1] stores the booking record and lowers the seats", async () => {
+    const booking = await bookingService.bookEvent(buyer.id, event.id, 2);
+
+    expect(booking.user.toString()).toBe(buyer.id);
+    expect(booking.event.toString()).toBe(event.id);
+    expect(booking).toMatchObject({ tickets: 2, totalPrice: 1000, status: "confirmed" });
+    expect(Date.now() - booking.bookedAt.getTime()).toBeLessThan(5000);
+    expect(await seatsOf(event.id)).toBe(98);
+    expect(await Booking.countDocuments()).toBe(1);
+  });
+
+  it("[BKG-1] allows booking exactly the remaining seats", async () => {
+    await bookingService.bookEvent(buyer.id, event.id, 100);
+    expect(await seatsOf(event.id)).toBe(0);
+  });
+
+  it("[BKG-2] keeps the old total price after the event price changes", async () => {
+    const booking = await bookingService.bookEvent(buyer.id, event.id, 2);
+
+    await eventService.updateEvent(event.id, { price: 750 });
+
+    const saved = await Booking.findById(booking.id);
+    expect(saved.totalPrice).toBe(1000);
+  });
+});
