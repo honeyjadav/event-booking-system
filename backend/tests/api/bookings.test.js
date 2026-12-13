@@ -189,3 +189,4 @@ describe("POST /api/bookings/:id/cancel", () => {
     expect(res.status).toBe(401);
   });
 });
+
