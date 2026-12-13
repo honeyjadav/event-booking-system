@@ -13,11 +13,11 @@ export default function Modal({ title, onClose, children }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+        className="modal-panel max-h-[90vh] w-full max-w-md overflow-y-auto bg-white p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between">
-          <h2 className="text-xl font-bold text-slate-900">{title}</h2>
+          <h2 className="modal-title">{title}</h2>
           <button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-slate-400 hover:text-slate-700">
             ×
           </button>

@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 /** Wraps routes that need a login. Pass `adminOnly` for admin pages. */
 export default function ProtectedRoute({ adminOnly = false }) {

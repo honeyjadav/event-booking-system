@@ -21,12 +21,12 @@ export default function BookModal({ event, onClose, onBooked }) {
     }
   };
 
-  const stepper = "h-9 w-9 rounded-lg border border-slate-300 text-lg font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40";
+  const stepper = "h-9 w-9 rounded-lg border border-slate-300 bg-white text-lg font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40";
 
   return (
     <Modal title={`Book ${event.name}`} onClose={onClose}>
-      <p className="text-sm text-slate-500">📍 {event.venue}</p>
-      <p className="text-sm text-slate-500">🗓️ {formatDate(event.date)}</p>
+      <p className="event-detail"><span className="event-detail-icon" aria-hidden="true">⌖</span>{event.venue}</p>
+      <p className="event-detail"><span className="event-detail-icon" aria-hidden="true">◷</span>{formatDate(event.date)}</p>
 
       <div className="my-6 flex items-center justify-between">
         <span className="font-medium text-slate-700">Tickets</span>
@@ -37,17 +37,17 @@ export default function BookModal({ event, onClose, onBooked }) {
         </div>
       </div>
 
-      <div className="mb-4 flex justify-between rounded-lg bg-indigo-50 px-4 py-3">
+      <div className="my-4 flex justify-between rounded-xl bg-emerald-50 px-4 py-3 text-sm">
         <span className="text-slate-600">Total ({formatPrice(event.price)} × {tickets})</span>
-        <span className="font-bold text-indigo-700">{formatPrice(event.price * tickets)}</span>
+        <span className="font-bold text-emerald-800">{formatPrice(event.price * tickets)}</span>
       </div>
 
-      {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="form-error mb-3">{error}</p>}
 
       <button
         onClick={confirm}
         disabled={loading}
-        className="w-full rounded-lg bg-indigo-600 py-2.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+        className="button-primary w-full"
       >
         {loading ? "Booking..." : "Confirm booking"}
       </button>

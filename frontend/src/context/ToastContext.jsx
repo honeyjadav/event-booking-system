@@ -1,6 +1,5 @@
-import { createContext, useCallback, useContext, useRef, useState } from "react";
-
-const ToastContext = createContext(() => {});
+import { useCallback, useRef, useState } from "react";
+import ToastContext from "./toast-context";
 
 export function ToastProvider({ children }) {
   const [toast, setToast] = useState(null);
@@ -18,7 +17,7 @@ export function ToastProvider({ children }) {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg px-4 py-2 text-sm font-medium text-white shadow-lg ${
+          className={`toast-message fixed bottom-4 left-1/2 z-50 -translate-x-1/2 px-4 py-2 text-sm font-medium text-white ${
             toast.type === "error" ? "bg-red-600" : "bg-emerald-600"
           }`}
         >
@@ -28,5 +27,3 @@ export function ToastProvider({ children }) {
     </ToastContext.Provider>
   );
 }
-
-export const useToast = () => useContext(ToastContext);

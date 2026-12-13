@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { addSeats, createEvent, deleteEvent, searchEvents, updateEvent } from "../api/events";
 import { parseApiError } from "../api/errors";
-import { useToast } from "../context/ToastContext";
+import { useToast } from "../context/useToast";
 import { formatDate, formatPrice } from "../utils/format";
 import Modal from "../components/Modal";
 import Field from "../components/Field";
@@ -26,9 +26,9 @@ function SeatsForm({ event, onSubmit }) {
 
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
-      <p className="text-sm text-slate-500">Currently {event.seatsAvailable} seats available.</p>
+      <p className="booking-meta">Currently {event.seatsAvailable} seats available.</p>
       <Field label="Seats to add" type="number" min="1" value={seats} onChange={(e) => setSeats(e.target.value)} error={error} />
-      <button disabled={loading} className="w-full rounded-lg bg-indigo-600 py-2.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+      <button disabled={loading} className="button-primary w-full">
         {loading ? "Adding..." : "Add seats"}
       </button>
     </form>
@@ -41,21 +41,28 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [modal, setModal] = useState(null); // { type: "form" | "seats", event? }
-
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      setEvents(await searchEvents({})); // the API lists upcoming events
-    } catch (err) {
-      setError(parseApiError(err).message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    searchEvents({})
+      .then((results) => {
+        if (active) {
+          setEvents(results);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) setError(parseApiError(err).message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
 
   const close = () => setModal(null);
 
@@ -64,14 +71,14 @@ export default function AdminPage() {
     else await createEvent(payload);
     toast(modal.event ? "Event updated" : "Event created");
     close();
-    load();
+    setRefreshKey((key) => key + 1);
   };
 
   const saveSeats = async (seats) => {
     await addSeats(modal.event.id, seats);
     toast("Seats added");
     close();
-    load();
+    setRefreshKey((key) => key + 1);
   };
 
   const remove = async (event) => {
@@ -79,52 +86,76 @@ export default function AdminPage() {
     try {
       await deleteEvent(event.id);
       toast("Event deleted");
-      load();
+      setRefreshKey((key) => key + 1);
     } catch (err) {
       toast(parseApiError(err).message, "error"); // e.g. the event still has confirmed bookings
     }
   };
 
-  const btn = "rounded-lg px-2.5 py-1 text-xs font-semibold";
+  const totalSeats = events.reduce((total, event) => total + event.seatsAvailable, 0);
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-slate-900">Manage events</h1>
-        <button onClick={() => setModal({ type: "form" })} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
-          + New event
+      <header className="page-heading">
+        <div>
+          <span className="eyebrow"><span className="eyebrow-dot" /> Your venue, your rules</span>
+          <h1 className="page-title">Event studio</h1>
+          <p className="page-description">Create, update and keep an eye on the events your guests are looking forward to.</p>
+        </div>
+        <button onClick={() => setModal({ type: "form" })} className="button-primary">
+          <span aria-hidden="true">＋</span> Create event
         </button>
+      </header>
+
+      <div className="stat-grid">
+        <div className="stat-card">
+          <span className="stat-label">Upcoming events</span>
+          <strong className="stat-value">{events.length}</strong>
+          <span className="stat-footnote">Currently listed</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Seats available</span>
+          <strong className="stat-value">{totalSeats.toLocaleString("en-IN")}</strong>
+          <span className="stat-footnote">Across upcoming events</span>
+        </div>
+        <div className="stat-card stat-card-accent">
+          <span className="stat-label">Management tip</span>
+          <strong className="stat-tip">Keep the energy going</strong>
+          <span className="stat-footnote">Add seats to popular events anytime</span>
+        </div>
       </div>
 
-      {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {loading && <p className="text-slate-500">Loading...</p>}
+      {error && <p role="alert" className="error-state">{error}</p>}
+      {loading && <p className="loading-state">Loading your events…</p>}
 
-      <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-500">
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead>
             <tr>
-              {["Code", "Name", "Date", "Price", "Seats", ""].map((h) => (
-                <th key={h} className="px-4 py-3 font-medium">{h}</th>
+              {["Code", "Event", "Date", "Price", "Seats", "Actions"].map((heading) => (
+                <th key={heading}>{heading}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {events.map((e) => (
-              <tr key={e.id} className="border-t border-slate-100">
-                <td className="px-4 py-3 font-mono text-xs">{e.code}</td>
-                <td className="px-4 py-3 font-medium text-slate-900">{e.name}</td>
-                <td className="px-4 py-3 text-slate-600">{formatDate(e.date)}</td>
-                <td className="px-4 py-3">{formatPrice(e.price)}</td>
-                <td className="px-4 py-3">{e.seatsAvailable}</td>
-                <td className="flex gap-2 px-4 py-3">
-                  <button onClick={() => setModal({ type: "form", event: e })} className={`${btn} bg-indigo-50 text-indigo-700`}>Edit</button>
-                  <button onClick={() => setModal({ type: "seats", event: e })} className={`${btn} bg-emerald-50 text-emerald-700`}>+ Seats</button>
-                  <button onClick={() => remove(e)} className={`${btn} bg-red-50 text-red-600`}>Delete</button>
+              <tr key={e.id}>
+                <td className="font-mono text-xs">{e.code}</td>
+                <td className="table-event-name">{e.name}</td>
+                <td>{formatDate(e.date)}</td>
+                <td>{formatPrice(e.price)}</td>
+                <td>{e.seatsAvailable.toLocaleString("en-IN")}</td>
+                <td>
+                  <div className="table-actions">
+                    <button onClick={() => setModal({ type: "form", event: e })} className="table-action">Edit</button>
+                    <button onClick={() => setModal({ type: "seats", event: e })} className="table-action">＋ Seats</button>
+                    <button onClick={() => remove(e)} className="table-action">Delete</button>
+                  </div>
                 </td>
               </tr>
             ))}
             {!loading && events.length === 0 && (
-              <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-500">No upcoming events yet.</td></tr>
+              <tr><td colSpan="6" className="px-4 py-8 text-center">No upcoming events yet. Create your first event to get started.</td></tr>
             )}
           </tbody>
         </table>

@@ -3,11 +3,15 @@ import Navbar from "./Navbar";
 
 export default function Layout() {
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="app-shell">
       <Navbar />
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="page-shell">
         <Outlet />
       </main>
+      <footer className="site-footer">
+        <span>© {new Date().getFullYear()} TicketHub</span>
+        <span>Find your next moment.</span>
+      </footer>
     </div>
   );
 }
