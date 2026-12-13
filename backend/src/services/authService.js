@@ -15,7 +15,17 @@ async function register(input) {
   validateRegistration(input);
   const { name, email, password } = input;
   const hash = await bcrypt.hash(password, 10);
-  const user = await User.create({ name, email, password: hash });
+
+  let user;
+  try {
+    user = await User.create({ name, email, password: hash });
+  } catch (err) {
+    if (err.code === 11000) {
+      throw new AppError(409, "EMAIL_TAKEN", "Email is already registered");
+    }
+    throw err;
+  }
+
   return { user: toPublic(user), token: signToken(user) };
 }
 
