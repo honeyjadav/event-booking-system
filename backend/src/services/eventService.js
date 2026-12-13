@@ -21,9 +21,6 @@ async function createEvent(input) {
   }
 }
 
-async function listUpcoming() {
-  return Event.find({ date: { $gt: new Date() } }).sort({ date: 1 });
-}
 async function searchEvents(query = {}) {
   const f = parseSearchFilters(query);
 
@@ -41,5 +38,8 @@ async function searchEvents(query = {}) {
 
   return Event.find(filter).sort({ date: 1 });
 }
+
+const listUpcoming = () => searchEvents();
+
 
 module.exports = { createEvent, listUpcoming, searchEvents };
