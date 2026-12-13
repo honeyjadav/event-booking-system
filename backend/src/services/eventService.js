@@ -4,6 +4,17 @@ const { isDuplicateKeyError } = require("../utils/mongoErrors")
 const { validateNewEvent,validateEventUpdate, parseSearchFilters, UPDATABLE_FIELDS } = require("../validators/eventValidator");
 const { assertValidId } = require("../utils/objectId");
 
+const eventNotFound = () => new AppError(404, "EVENT_NOT_FOUND", "Event not found");
+const duplicateCode = () => new AppError(409, "DUPLICATE_EVENT_CODE", "An event with this code already exists");
+
+/** Validates the id and returns the event, or throws 400 / 404. */
+async function findEventOrThrow(id) {
+  assertValidId(id);
+  const event = await Event.findById(id);
+  if (!event) throw eventNotFound();
+  return event;
+}
+
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 async function createEvent(input) {
@@ -16,9 +27,9 @@ async function createEvent(input) {
   } catch (err) {
     // 11000 = MongoDB duplicate key. The unique index is the real guard,
     // so this also holds when two admins submit the same code at once.
-    if (isDuplicateKeyError(err)) {
-      throw new AppError(409, "DUPLICATE_EVENT_CODE", "An event with this code already exists");
-    }
+   if (isDuplicateKeyError(err)) {
+    throw duplicateCode();
+  }
     throw err;
   }
 }
@@ -44,30 +55,27 @@ async function searchEvents(query = {}) {
 const listUpcoming = () => searchEvents();
 
 async function updateEvent(id, input = {}) {
-  assertValidId(id);
   validateEventUpdate(input);
 
-  const event = await Event.findById(id);
-  if (!event) throw new AppError(404, "EVENT_NOT_FOUND", "Event not found");
+  const event = await findEventOrThrow(id);
 
   for (const field of UPDATABLE_FIELDS) {
     if (input[field] !== undefined) event.set(field, input[field]);
   }
 
   try {
-    return await event.save(); // runs the schema setters (trim, uppercase) and validators
+    return await event.save();
   } catch (err) {
     if (isDuplicateKeyError(err)) {
-      throw new AppError(409, "DUPLICATE_EVENT_CODE", "An event with this code already exists");
+      throw duplicateCode();
     }
     throw err;
   }
 }
 
 async function deleteEvent(id) {
-  assertValidId(id);
-  const event = await Event.findByIdAndDelete(id);
-  if (!event) throw new AppError(404, "EVENT_NOT_FOUND", "Event not found");
+  const event = await findEventOrThrow(id);
+  await event.deleteOne();
 }
 
 module.exports = { createEvent, listUpcoming, searchEvents, updateEvent, deleteEvent };
