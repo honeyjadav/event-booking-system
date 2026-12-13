@@ -1,23 +1,56 @@
 const Event = require("../models/Event");
 const Booking = require("../models/Booking");
-const { validateTickets } = require("../validators/bookingValidator");
 const AppError = require("../utils/AppError");
+const { validateTickets } = require("../validators/bookingValidator");
 const eventService = require("./eventService");
+const { assertValidId } = require("../utils/objectId");
 
+/** Returns seats to an event. Used to undo a booking and (later) to cancel one. */
+const releaseSeats = (eventId, tickets) =>
+  Event.updateOne({ _id: eventId }, { $inc: { seatsAvailable: tickets } });
+
+/**
+ * Books tickets. The check ("is there room?") and the change ("take the seats")
+ * happen in ONE atomic database operation, so two buyers can never take the same seat.
+ */
 async function bookEvent(userId, eventId, tickets) {
   validateTickets(tickets);
+  assertValidId(eventId);
 
-  const event = await eventService.findEventOrThrow(eventId); // 400 INVALID_ID or 404
+  const event = await Event.findOneAndUpdate(
+    {
+      _id: eventId,
+      date: { $gt: new Date() }, // not started
+      seatsAvailable: { $gte: tickets }, // enough seats
+    },
+    { $inc: { seatsAvailable: -tickets } },
+    { returnDocument: "after" } // return the event AFTER the update, so we have the current price
+  );
+
+  // Nothing matched: work out why, so the caller gets the right error
+  if (!event) await throwBookingFailure(eventId, tickets);
+
+  try {
+    return await Booking.create({
+      user: userId,
+      event: event._id,
+      tickets,
+      totalPrice: event.price * tickets, // price at the moment of booking
+    });
+  } catch (err) {
+    // Seats were already taken, so give them back (compensation)
+    await releaseSeats(event._id, tickets);
+    throw err;
+  }
+}
+
+/** Always throws: 400 bad id, 404 not found, 409 started, or 409 not enough seats. */
+async function throwBookingFailure(eventId) {
+  const event = await eventService.findEventOrThrow(eventId);
   if (event.date <= new Date()) {
     throw new AppError(409, "EVENT_STARTED", "This event has already started");
   }
-  if (tickets > event.seatsAvailable) {
-    throw new AppError(409, "NOT_ENOUGH_SEATS", `Only ${event.seatsAvailable} seats are available`);
-  }
-
-  event.seatsAvailable -= tickets;
-  await event.save();
-  return Booking.create({ user: userId, event: event._id, tickets, totalPrice: event.price * tickets });
+  throw new AppError(409, "NOT_ENOUGH_SEATS", `Only ${event.seatsAvailable} seats are available`);
 }
 
 module.exports = { bookEvent };

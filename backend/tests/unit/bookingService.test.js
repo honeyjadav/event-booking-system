@@ -10,6 +10,7 @@ const bookingService = require("../../src/services/bookingService");
 
 beforeAll(async () => {
   await db.connect();
+  await db.clear();
   await Promise.all([Event.init(), User.init(), Booking.init()]);
 });
 afterEach(async () => {
