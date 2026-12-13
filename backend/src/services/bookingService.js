@@ -53,4 +53,10 @@ async function throwBookingFailure(eventId) {
   throw new AppError(409, "NOT_ENOUGH_SEATS", `Only ${event.seatsAvailable} seats are available`);
 }
 
-module.exports = { bookEvent };
+/** The user's bookings, newest first, each with basic details of its event. */
+const getMyBookings = (userId) =>
+  Booking.find({ user: userId })
+    .sort({ bookedAt: -1 })
+    .populate("event", "code name venue category date");
+
+module.exports = { bookEvent, getMyBookings };
