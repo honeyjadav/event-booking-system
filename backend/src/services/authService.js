@@ -1,15 +1,11 @@
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { signToken } = require("../utils/token")
+
 const AppError = require("../utils/AppError");
 const { validateRegistration, validateLogin} = require("../validators/authValidator");
 
 const buildAuthResult = (user) => ({ user: toPublic(user), token: signToken(user) });
-
-const signToken = (user) =>
-  jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || "1d",
-  });
 
 const toPublic = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role });
 

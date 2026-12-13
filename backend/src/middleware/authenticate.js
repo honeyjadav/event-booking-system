@@ -1,4 +1,4 @@
-const jwt = require("jsonwebtoken");
+const { verifyToken } = require("../utils/token");
 const AppError = require("../utils/AppError");
 
 /**
@@ -13,8 +13,7 @@ module.exports = function authenticate(req, res, next) {
 
   let payload;
   try {
-    // Pin the algorithm so a token cannot choose a weaker one
-    payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    payload = verifyToken(token);
   } catch {
     return next(new AppError(401, "INVALID_TOKEN", "Token is invalid or expired"));
   }
