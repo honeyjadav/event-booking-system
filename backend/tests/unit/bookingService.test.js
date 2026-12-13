@@ -125,3 +125,32 @@ describe("bookEvent event checks", () => {
     });
   });
 });
+
+describe("bookEvent under load", () => {
+  it("[BKG-6] never oversells when 10 users book the last 5 seats at once", async () => {
+    const scarce = await Event.create(buildEvent({ code: "SCARCE", seatsAvailable: 5 }));
+    const buyers = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => createUser(`buyer${i}@test.com`))
+    );
+
+    const results = await Promise.allSettled(
+      buyers.map((b) => bookingService.bookEvent(b.id, scarce.id, 1))
+    );
+
+    const succeeded = results.filter((r) => r.status === "fulfilled");
+    const failed = results.filter((r) => r.status === "rejected");
+    expect(succeeded).toHaveLength(5);
+    expect(failed).toHaveLength(5);
+    failed.forEach((r) => expect(r.reason.code).toBe("NOT_ENOUGH_SEATS"));
+    expect(await seatsOf(scarce.id)).toBe(0);
+    expect(await Booking.countDocuments({ event: scarce.id })).toBe(5);
+  });
+
+  it("[BKG-6] puts the seats back if saving the booking fails", async () => {
+    jest.spyOn(Booking, "create").mockRejectedValueOnce(new Error("database went away"));
+
+    await expect(bookingService.bookEvent(buyer.id, event.id, 3)).rejects.toThrow("database went away");
+
+    expect(await seatsOf(event.id)).toBe(100);
+  });
+});
