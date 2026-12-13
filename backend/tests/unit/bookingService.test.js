@@ -197,3 +197,56 @@ describe("bookingService.getMyBookings", () => {
     expect(await bookingService.getMyBookings(buyer.id)).toEqual([]);
   });
 });
+
+describe("bookingService.cancelBooking", () => {
+  let booking;
+  beforeEach(async () => {
+    booking = await bookingService.bookEvent(buyer.id, event.id, 2); // seats: 100 -> 98
+  });
+
+  it("[BKG-10] marks the booking cancelled and gives the seats back", async () => {
+    const cancelled = await bookingService.cancelBooking(buyer.id, booking.id);
+
+    expect(cancelled.status).toBe("cancelled");
+    expect(cancelled.cancelledAt).toBeInstanceOf(Date);
+    expect(await seatsOf(event.id)).toBe(100);
+    expect((await Booking.findById(booking.id)).status).toBe("cancelled");
+  });
+
+  it("[BKG-8] returns 404 BOOKING_NOT_FOUND for an unknown id", async () => {
+    const unknownId = new mongoose.Types.ObjectId().toString();
+    await expect(bookingService.cancelBooking(buyer.id, unknownId)).rejects.toMatchObject({
+      statusCode: 404,
+      code: "BOOKING_NOT_FOUND",
+    });
+  });
+
+  it("[BKG-8] returns 400 INVALID_ID for a malformed id", async () => {
+    await expect(bookingService.cancelBooking(buyer.id, "abc")).rejects.toMatchObject({
+      statusCode: 400,
+      code: "INVALID_ID",
+    });
+  });
+
+  it("[BKG-8] returns 403 NOT_BOOKING_OWNER for someone else's booking and changes nothing", async () => {
+    const other = await createUser("other@test.com");
+
+    await expect(bookingService.cancelBooking(other.id, booking.id)).rejects.toMatchObject({
+      statusCode: 403,
+      code: "NOT_BOOKING_OWNER",
+    });
+    expect((await Booking.findById(booking.id)).status).toBe("confirmed");
+    expect(await seatsOf(event.id)).toBe(98);
+  });
+
+  it("[BKG-9] returns 409 EVENT_STARTED once the event has started, and changes nothing", async () => {
+    await Event.updateOne({ _id: event._id }, { date: daysFromNow(-1) });
+
+    await expect(bookingService.cancelBooking(buyer.id, booking.id)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "EVENT_STARTED",
+    });
+    expect((await Booking.findById(booking.id)).status).toBe("confirmed");
+    expect(await seatsOf(event.id)).toBe(98);
+  });
+});
