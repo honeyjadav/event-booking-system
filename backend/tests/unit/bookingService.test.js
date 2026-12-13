@@ -249,4 +249,45 @@ describe("bookingService.cancelBooking", () => {
     expect((await Booking.findById(booking.id)).status).toBe("confirmed");
     expect(await seatsOf(event.id)).toBe(98);
   });
+    it("[BKG-10] returns 409 ALREADY_CANCELLED on a second cancel and restores seats only once", async () => {
+    await bookingService.cancelBooking(buyer.id, booking.id);
+
+    await expect(bookingService.cancelBooking(buyer.id, booking.id)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "ALREADY_CANCELLED",
+    });
+    expect(await seatsOf(event.id)).toBe(100); // not 102
+  });
+
+  it("[BKG-8] checks the owner first, so strangers learn nothing about a booking's status", async () => {
+    const other = await createUser("other@test.com");
+    await bookingService.cancelBooking(buyer.id, booking.id);
+
+    await expect(bookingService.cancelBooking(other.id, booking.id)).rejects.toMatchObject({
+      code: "NOT_BOOKING_OWNER",
+    });
+  });
+
+  it("[BKG-10] restores seats only once when the same booking is cancelled twice at the same moment", async () => {
+    const results = await Promise.allSettled([
+      bookingService.cancelBooking(buyer.id, booking.id),
+      bookingService.cancelBooking(buyer.id, booking.id),
+    ]);
+
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((r) => r.status === "rejected");
+    expect(rejected.reason.code).toBe("ALREADY_CANCELLED");
+    expect(await seatsOf(event.id)).toBe(100);
+  });
+
+  it("[BKG-10] keeps the booking confirmed if giving the seats back fails", async () => {
+    jest.spyOn(Event, "updateOne").mockRejectedValueOnce(new Error("database went away"));
+
+    await expect(bookingService.cancelBooking(buyer.id, booking.id)).rejects.toThrow("database went away");
+
+    const saved = await Booking.findById(booking.id);
+    expect(saved.status).toBe("confirmed");
+    expect(saved.cancelledAt).toBeUndefined();
+    expect(await seatsOf(event.id)).toBe(98);
+  });
 });
