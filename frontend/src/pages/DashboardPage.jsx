@@ -3,6 +3,9 @@ import { searchEvents } from "../api/events";
 import { parseApiError } from "../api/errors";
 import EventCard from "../components/EventCard";
 import EventFilters from "../components/EventFilters";
+import BookModal from "../components/BookModal";
+import { useToast } from "../context/ToastContext";
+
 
 const EMPTY = { name: "", venue: "", category: "", from: "", to: "", minPrice: "", maxPrice: "" };
 
@@ -12,7 +15,8 @@ export default function DashboardPage() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
+    const toast = useToast();
+const [selected, setSelected] = useState(null);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -57,9 +61,20 @@ export default function DashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {events.map((event) => (
-          <EventCard key={event.id} event={event} onBook={(e) => console.log("book", e.id)} />
+          <EventCard key={event.id} event={event} onBook={(e) => setSelected(e)} />
         ))}
       </div>
+      {selected && (
+  <BookModal
+    event={selected}
+    onClose={() => setSelected(null)}
+    onBooked={(n) => {
+      setSelected(null);
+      toast(`Booked ${n} ticket${n > 1 ? "s" : ""}!`);
+      load(); // refresh the seat counts
+    }}
+  />
+)}
     </>
   );
 }
