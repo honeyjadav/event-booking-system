@@ -138,3 +138,112 @@ describe("GET /api/events/search", () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("PUT /api/events/:id", () => {
+  let event;
+  beforeEach(async () => {
+    event = await Event.create(buildEvent());
+  });
+
+  it("[EVT-6] returns 200 with the updated event for an admin", async () => {
+    const res = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", admin.authHeader)
+      .send({ name: "Renamed", price: 700 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: event.id, name: "Renamed", price: 700, code: "ROCK-01" });
+  });
+
+  it("[EVT-6] does not change seatsAvailable", async () => {
+    const res = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", admin.authHeader)
+      .send({ seatsAvailable: 999 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.seatsAvailable).toBe(100);
+  });
+
+  it("[AUTH-7] returns 403 for a normal user", async () => {
+    const res = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", user.authHeader)
+      .send({ name: "Hacked" });
+    expect(res.status).toBe(403);
+    expect((await Event.findById(event.id)).name).toBe("Rock Night");
+  });
+
+  it("[AUTH-6] returns 401 without a token", async () => {
+    const res = await request(app).put(`/api/events/${event.id}`).send({ name: "X" });
+    expect(res.status).toBe(401);
+  });
+
+  it("[EVT-3] returns 400 for invalid data", async () => {
+    const res = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", admin.authHeader)
+      .send({ price: -1 });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("[EVT-6] returns 404 for an unknown id and 400 for a malformed id", async () => {
+    const unknown = await request(app)
+      .put("/api/events/64b64c4f9d1e8a0012345678")
+      .set("Authorization", admin.authHeader)
+      .send({ name: "X" });
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.error.code).toBe("EVENT_NOT_FOUND");
+
+    const malformed = await request(app)
+      .put("/api/events/abc")
+      .set("Authorization", admin.authHeader)
+      .send({ name: "X" });
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error.code).toBe("INVALID_ID");
+  });
+
+  it("[EVT-2] returns 409 when the code belongs to another event", async () => {
+    await Event.create(buildEvent({ code: "ROCK-02" }));
+    const res = await request(app)
+      .put(`/api/events/${event.id}`)
+      .set("Authorization", admin.authHeader)
+      .send({ code: "rock-02" });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("DUPLICATE_EVENT_CODE");
+  });
+});
+
+describe("DELETE /api/events/:id", () => {
+  let event;
+  beforeEach(async () => {
+    event = await Event.create(buildEvent());
+  });
+
+  it("[EVT-7] returns 204 and removes the event for an admin", async () => {
+    const res = await request(app)
+      .delete(`/api/events/${event.id}`)
+      .set("Authorization", admin.authHeader);
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe("");
+    expect(await Event.countDocuments()).toBe(0);
+  });
+
+  it("[AUTH-7] returns 403 for a normal user and keeps the event", async () => {
+    const res = await request(app)
+      .delete(`/api/events/${event.id}`)
+      .set("Authorization", user.authHeader);
+    expect(res.status).toBe(403);
+    expect(await Event.countDocuments()).toBe(1);
+  });
+
+  it("[EVT-7] returns 404 for an unknown id", async () => {
+    const res = await request(app)
+      .delete("/api/events/64b64c4f9d1e8a0012345678")
+      .set("Authorization", admin.authHeader);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("EVENT_NOT_FOUND");
+  });
+});
