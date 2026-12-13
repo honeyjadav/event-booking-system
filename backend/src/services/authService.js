@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const { signToken } = require("../utils/token")
+const { isDuplicateKeyError } = require("../utils/mongoErrors");
 
 const AppError = require("../utils/AppError");
 const { validateRegistration, validateLogin} = require("../validators/authValidator");
@@ -18,7 +19,7 @@ async function register(input) {
   try {
     user = await User.create({ name, email, password: hash });
   } catch (err) {
-    if (err.code === 11000) {
+    if (isDuplicateKeyError(err)) {
       throw new AppError(409, "EMAIL_TAKEN", "Email is already registered");
     }
     throw err;
