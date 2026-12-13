@@ -2,7 +2,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const AppError = require("../utils/AppError");
-const { validateRegistration } = require("../validators/authValidator");
+const { validateRegistration, validateLogin} = require("../validators/authValidator");
 
 const signToken = (user) =>
   jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, {
@@ -29,8 +29,18 @@ async function register(input) {
   return { user: toPublic(user), token: signToken(user) };
 }
 
-async function login({ email }) {
-  const user = await User.findOne({ email: email.trim().toLowerCase() });
+async function login(input) {
+  validateLogin(input);
+  const { email, password } = input;
+
+  // The password field is hidden by default (select: false), so ask for it explicitly
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select("+password");
+  const passwordMatches = user && (await bcrypt.compare(password, user.password));
+
+  // One generic error for "no such user" and "wrong password"
+  if (!passwordMatches) {
+    throw new AppError(401, "INVALID_CREDENTIALS", "Invalid email or password");
+  }
   return { user: toPublic(user), token: signToken(user) };
 }
 
