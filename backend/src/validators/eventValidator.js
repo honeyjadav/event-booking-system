@@ -39,4 +39,70 @@ function validateNewEvent(input = {}) {
   }
 }
 
-module.exports = { validateNewEvent, FIELD_RULES };
+/**
+ * Turns raw query-string values into clean filters, or throws one 400 listing every problem.
+ * Empty values are ignored, because a search form often sends blank fields.
+ */
+function parseSearchFilters(query = {}) {
+  const details = [];
+  const filters = {};
+  const reject = (field, message) => details.push({ field, message });
+
+  // Repeated params (?name=a&name=b) arrive as arrays, so only single strings are accepted
+  const read = (field) => {
+    const value = query[field];
+    if (value === undefined || value === "") return undefined;
+    if (typeof value !== "string") {
+      reject(field, `${field} must be a single value`);
+      return undefined;
+    }
+    return value.trim() || undefined;
+  };
+
+  for (const field of ["name", "venue"]) {
+    const value = read(field);
+    if (value) filters[field] = value;
+  }
+
+  const category = read("category");
+  if (category) {
+    if (Event.CATEGORIES.includes(category)) filters.category = category;
+    else reject("category", `Category must be one of: ${Event.CATEGORIES.join(", ")}`);
+  }
+
+  for (const field of ["from", "to"]) {
+    const value = read(field);
+    if (!value) continue;
+    if (!isValidDate(value)) {
+      reject(field, `${field} must be a valid ISO date`);
+      continue;
+    }
+    const date = new Date(value);
+    // "to=2030-06-15" means "through the end of that day"
+    if (field === "to" && /^\d{4}-\d{2}-\d{2}$/.test(value)) date.setUTCHours(23, 59, 59, 999);
+    filters[field] = date;
+  }
+
+  for (const field of ["minPrice", "maxPrice"]) {
+    const value = read(field);
+    if (!value) continue;
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) {
+      reject(field, `${field} must be a number of 0 or more`);
+      continue;
+    }
+    filters[field] = number;
+  }
+
+  if (filters.from && filters.to && filters.from > filters.to) {
+    reject("from", "from must not be after to");
+  }
+  if (filters.minPrice !== undefined && filters.maxPrice !== undefined && filters.minPrice > filters.maxPrice) {
+    reject("minPrice", "minPrice must not be above maxPrice");
+  }
+
+  if (details.length > 0) throw new AppError(400, "VALIDATION_ERROR", "Invalid search filters", details);
+  return filters;
+}
+
+module.exports = { validateNewEvent, parseSearchFilters, FIELD_RULES };

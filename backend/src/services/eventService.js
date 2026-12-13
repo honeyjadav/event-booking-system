@@ -1,7 +1,9 @@
 const Event = require("../models/Event");
-const { validateNewEvent } = require("../validators/eventValidator");
 const AppError = require("../utils/AppError");
 const { isDuplicateKeyError } = require("../utils/mongoErrors")
+const { validateNewEvent, parseSearchFilters } = require("../validators/eventValidator");
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 async function createEvent(input) {
   validateNewEvent(input);
@@ -22,5 +24,22 @@ async function createEvent(input) {
 async function listUpcoming() {
   return Event.find({ date: { $gt: new Date() } }).sort({ date: 1 });
 }
+async function searchEvents(query = {}) {
+  const f = parseSearchFilters(query);
 
-module.exports = { createEvent, listUpcoming };
+  const filter = { date: { $gt: new Date() } }; // upcoming only
+  if (f.from) filter.date.$gte = f.from;
+  if (f.to) filter.date.$lte = f.to;
+  if (f.name) filter.name = new RegExp(escapeRegex(f.name), "i");
+  if (f.venue) filter.venue = new RegExp(escapeRegex(f.venue), "i");
+  if (f.category) filter.category = f.category;
+  if (f.minPrice !== undefined || f.maxPrice !== undefined) {
+    filter.price = {};
+    if (f.minPrice !== undefined) filter.price.$gte = f.minPrice;
+    if (f.maxPrice !== undefined) filter.price.$lte = f.maxPrice;
+  }
+
+  return Event.find(filter).sort({ date: 1 });
+}
+
+module.exports = { createEvent, listUpcoming, searchEvents };
