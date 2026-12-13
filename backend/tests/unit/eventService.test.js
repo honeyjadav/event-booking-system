@@ -311,3 +311,28 @@ describe("eventService.updateEvent", () => {
     });
   });
 });
+
+describe("eventService.deleteEvent", () => {
+  it("[EVT-7] removes the event", async () => {
+    const event = await eventService.createEvent(buildEvent());
+
+    await eventService.deleteEvent(event.id);
+
+    expect(await Event.countDocuments()).toBe(0);
+  });
+
+  it("[EVT-7] returns 404 EVENT_NOT_FOUND for an unknown id", async () => {
+    const unknownId = new mongoose.Types.ObjectId().toString();
+    await expect(eventService.deleteEvent(unknownId)).rejects.toMatchObject({
+      statusCode: 404,
+      code: "EVENT_NOT_FOUND",
+    });
+  });
+
+  it("[EVT-7] returns 400 INVALID_ID for a malformed id", async () => {
+    await expect(eventService.deleteEvent("abc")).rejects.toMatchObject({
+      statusCode: 400,
+      code: "INVALID_ID",
+    });
+  });
+});
