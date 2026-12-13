@@ -12,15 +12,15 @@ The backend was built **test-first** (Red → Green → Refactor), guided by a w
 
 | Login | Events dashboard |
 |---|---|
-| ![Login](docs/screenshots/login.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+| ![Login](docs/screenshots/login.png) | ![Dashboard](docs/screenshots/Dashboard.png) |
 
 | Book tickets | My Bookings |
 |---|---|
-| ![Registration](docs/screenshots/registration.png) | ![My Bookings](docs/screenshots/my-bookings.png) |
+| ![Registration](docs/screenshots/register.png) | ![My Bookings](docs/screenshots/Bookings.png) |
 
 | Admin panel |
 |---|
-| ![Admin](docs/screenshots/admin.png) |
+| ![Admin](docs/screenshots/Admin.png) |
 
 ## Features
 
