@@ -96,3 +96,29 @@ describe("eventService.createEvent validation", () => {
     expect(event.date.toISOString()).toBe("2030-05-01T18:30:00.000Z");
   });
 });
+
+describe("eventService.createEvent duplicate code", () => {
+  it("[EVT-2] rejects an event whose code already exists", async () => {
+    await eventService.createEvent(buildEvent());
+
+    await expect(
+      eventService.createEvent(buildEvent({ name: "Another show" }))
+    ).rejects.toMatchObject({ statusCode: 409, code: "DUPLICATE_EVENT_CODE" });
+
+    expect(await Event.countDocuments()).toBe(1);
+  });
+
+  it("[EVT-2] treats codes as the same ignoring case and spaces", async () => {
+    await eventService.createEvent(buildEvent({ code: "ROCK-01" }));
+
+    await expect(
+      eventService.createEvent(buildEvent({ code: "  rock-01 " }))
+    ).rejects.toMatchObject({ statusCode: 409, code: "DUPLICATE_EVENT_CODE" });
+  });
+
+  it("[EVT-2] allows different codes", async () => {
+    await eventService.createEvent(buildEvent({ code: "ROCK-01" }));
+    await eventService.createEvent(buildEvent({ code: "ROCK-02" }));
+    expect(await Event.countDocuments()).toBe(2);
+  });
+});
