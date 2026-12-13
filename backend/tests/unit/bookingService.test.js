@@ -90,3 +90,38 @@ describe("bookEvent seat limit", () => {
     });
   });
 });
+
+describe("bookEvent event checks", () => {
+  it("[BKG-5] rejects a past event with 409 EVENT_STARTED and changes nothing", async () => {
+    const past = await Event.create(buildEvent({ code: "PAST", date: daysFromNow(-1) }));
+
+    await expect(bookingService.bookEvent(buyer.id, past.id, 1)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "EVENT_STARTED",
+    });
+    expect(await seatsOf(past.id)).toBe(100);
+    expect(await Booking.countDocuments()).toBe(0);
+  });
+
+  it("[BKG-5] reports EVENT_STARTED, not NOT_ENOUGH_SEATS, for a past sold-out event", async () => {
+    const past = await Event.create(buildEvent({ code: "OLD", date: daysFromNow(-1), seatsAvailable: 0 }));
+    await expect(bookingService.bookEvent(buyer.id, past.id, 1)).rejects.toMatchObject({
+      code: "EVENT_STARTED",
+    });
+  });
+
+  it("[BKG-5] returns 404 EVENT_NOT_FOUND for an unknown event", async () => {
+    const unknownId = new mongoose.Types.ObjectId().toString();
+    await expect(bookingService.bookEvent(buyer.id, unknownId, 1)).rejects.toMatchObject({
+      statusCode: 404,
+      code: "EVENT_NOT_FOUND",
+    });
+  });
+
+  it("[BKG-5] returns 400 INVALID_ID for a malformed event id", async () => {
+    await expect(bookingService.bookEvent(buyer.id, "abc", 1)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "INVALID_ID",
+    });
+  });
+});
