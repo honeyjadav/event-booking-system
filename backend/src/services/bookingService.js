@@ -5,6 +5,7 @@ const { validateTickets } = require("../validators/bookingValidator");
 const eventService = require("./eventService");
 const { assertValidId } = require("../utils/objectId");
 
+
 /** Returns seats to an event. Used to undo a booking and (later) to cancel one. */
 const releaseSeats = (eventId, tickets) =>
   Event.updateOne({ _id: eventId }, { $inc: { seatsAvailable: tickets } });
@@ -59,4 +60,26 @@ const getMyBookings = (userId) =>
     .sort({ bookedAt: -1 })
     .populate("event", "code name venue category date");
 
-module.exports = { bookEvent, getMyBookings };
+
+async function cancelBooking(userId, bookingId) {
+  assertValidId(bookingId);
+
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+  if (booking.user.toString() !== String(userId)) {
+    throw new AppError(403, "NOT_BOOKING_OWNER", "You can only cancel your own bookings");
+  }
+
+  const event = await eventService.findEventOrThrow(booking.event.toString());
+  if (event.date <= new Date()) {
+    throw new AppError(409, "EVENT_STARTED", "This event has already started");
+  }
+
+  booking.status = "cancelled";
+  booking.cancelledAt = new Date();
+  await booking.save();
+  await releaseSeats(booking.event, booking.tickets);
+  return booking;
+}
+
+module.exports = { bookEvent, getMyBookings, cancelBooking };
