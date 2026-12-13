@@ -19,4 +19,8 @@ async function createEvent(input) {
   }
 }
 
-module.exports = { createEvent };
+async function listUpcoming() {
+  return Event.find({ date: { $gt: new Date() } }).sort({ date: 1 });
+}
+
+module.exports = { createEvent, listUpcoming };
