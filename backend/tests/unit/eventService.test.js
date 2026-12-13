@@ -2,6 +2,7 @@ const db = require("../helpers/db");
 const { buildEvent, daysFromNow } = require("../helpers/factories");
 const Event = require("../../src/models/Event");
 const eventService = require("../../src/services/eventService");
+const { seedSearchEvents } = require("../helpers/seed");
 
 beforeAll(async () => {
   await db.connect();
@@ -155,5 +156,83 @@ describe("eventService.listUpcoming", () => {
 
   it("[EVT-4] returns an empty array when nothing is upcoming", async () => {
     expect(await eventService.listUpcoming()).toEqual([]);
+  });
+});
+
+describe("eventService.searchEvents", () => {
+  const codes = (events) => events.map((e) => e.code);
+  beforeEach(seedSearchEvents);
+
+  it("[EVT-5] with no filters behaves like the upcoming list", async () => {
+    expect(codes(await eventService.searchEvents())).toEqual(["ROCK", "JAZZ", "TECH"]);
+  });
+
+  it("[EVT-5] ignores empty filter values", async () => {
+    const result = await eventService.searchEvents({ name: "", category: "", minPrice: "" });
+    expect(codes(result)).toEqual(["ROCK", "JAZZ", "TECH"]);
+  });
+
+  it("[EVT-5] matches name partially, ignoring case, and never returns past events", async () => {
+    expect(codes(await eventService.searchEvents({ name: "rock" }))).toEqual(["ROCK"]);
+  });
+
+  it("[EVT-5] matches venue partially, ignoring case", async () => {
+    expect(codes(await eventService.searchEvents({ venue: "BLUE" }))).toEqual(["JAZZ"]);
+  });
+
+  it("[EVT-5] filters by exact category", async () => {
+    expect(codes(await eventService.searchEvents({ category: "conference" }))).toEqual(["TECH"]);
+  });
+
+  it("[EVT-5] filters by price range, inclusive at both ends", async () => {
+    const result = await eventService.searchEvents({ minPrice: "300", maxPrice: "500" });
+    expect(codes(result)).toEqual(["ROCK", "JAZZ"]);
+  });
+
+  it("[EVT-5] accepts only minPrice or only maxPrice", async () => {
+    expect(codes(await eventService.searchEvents({ minPrice: "1000" }))).toEqual(["TECH"]);
+    expect(codes(await eventService.searchEvents({ maxPrice: "300" }))).toEqual(["JAZZ"]);
+  });
+
+  it("[EVT-5] filters by date range, inclusive at both ends", async () => {
+    const rock = await Event.findOne({ code: "ROCK" });
+    const iso = rock.date.toISOString();
+    expect(codes(await eventService.searchEvents({ from: iso, to: iso }))).toEqual(["ROCK"]);
+  });
+
+  it("[EVT-5] treats a date-only `to` as the end of that day", async () => {
+    await Event.create(buildEvent({ code: "EVENING", date: "2030-06-15T18:00:00.000Z" }));
+
+    const sameDay = await eventService.searchEvents({ from: "2030-06-15", to: "2030-06-15" });
+    expect(codes(sameDay)).toEqual(["EVENING"]);
+
+    const dayBefore = await eventService.searchEvents({ to: "2030-06-14" });
+    expect(codes(dayBefore)).not.toContain("EVENING");
+  });
+
+  it("[EVT-5] combines all filters with AND", async () => {
+    const result = await eventService.searchEvents({ category: "concert", maxPrice: "400" });
+    expect(codes(result)).toEqual(["JAZZ"]);
+  });
+
+  it("[EVT-5] treats text filters as plain text, not as a regex", async () => {
+    expect(await eventService.searchEvents({ name: ".*" })).toEqual([]);
+  });
+
+  it.each([
+    ["from", { from: "not-a-date" }],
+    ["to", { to: "nope" }],
+    ["minPrice", { minPrice: "abc" }],
+    ["maxPrice", { maxPrice: "-5" }],
+    ["category", { category: "party" }],
+    ["name", { name: ["a", "b"] }], // ?name=a&name=b
+    ["from", { from: "2030-06-15", to: "2030-06-01" }], // from is after to
+    ["minPrice", { minPrice: "500", maxPrice: "100" }], // min is above max
+  ])("[EVT-5] rejects a bad %s filter with 400", async (field, query) => {
+    await expect(eventService.searchEvents(query)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "VALIDATION_ERROR",
+      details: expect.arrayContaining([expect.objectContaining({ field })]),
+    });
   });
 });
