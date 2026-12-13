@@ -5,3 +5,7 @@ exports.bookEvent = async (req, res) => {
   const booking = await bookingService.bookEvent(req.user.id, req.params.id, req.body?.tickets);
   res.status(201).json(booking);
 };
+
+exports.getMyBookings = async (req, res) => {
+  res.status(200).json(await bookingService.getMyBookings(req.user.id));
+};
