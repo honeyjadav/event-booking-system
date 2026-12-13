@@ -87,4 +87,34 @@ describe("authService.login", () => {
     });
     expect(user.email).toBe("asha@test.com");
   });
+  
+    it("[AUTH-5] rejects a wrong password with 401", async () => {
+    await expect(
+      authService.login({ email: "asha@test.com", password: "wrong-password" })
+    ).rejects.toMatchObject({ statusCode: 401, code: "INVALID_CREDENTIALS" });
+  });
+
+  it("[AUTH-5] rejects an unknown email with the same 401 and message", async () => {
+    const wrongPassword = await authService
+      .login({ email: "asha@test.com", password: "wrong-password" })
+      .catch((e) => e);
+    const unknownEmail = await authService
+      .login({ email: "nobody@test.com", password: "secret123" })
+      .catch((e) => e);
+
+    expect(unknownEmail).toMatchObject({ statusCode: 401, code: "INVALID_CREDENTIALS" });
+    // Same message in both cases, so the API never reveals which emails exist
+    expect(unknownEmail.message).toBe(wrongPassword.message);
+  });
+
+  it.each([
+    ["email", { password: "secret123" }],
+    ["password", { email: "asha@test.com" }],
+  ])("[AUTH-5] rejects a missing %s with 400", async (field, input) => {
+    await expect(authService.login(input)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "VALIDATION_ERROR",
+      details: expect.arrayContaining([expect.objectContaining({ field })]),
+    });
+  });
 });
