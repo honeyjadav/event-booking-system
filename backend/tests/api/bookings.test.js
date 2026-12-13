@@ -93,3 +93,35 @@ describe("POST /api/events/:id/book", () => {
     expect(await seatsOf(event.id)).toBe(100);
   });
 });
+
+describe("GET /api/bookings/me", () => {
+  it("[BKG-7] returns 200 with only my bookings, newest first, with event details", async () => {
+    const other = await createUser("other@test.com");
+    await Booking.create({ user: user.user.id, event: event.id, tickets: 1, totalPrice: 500, bookedAt: daysFromNow(-2) });
+    await Booking.create({ user: user.user.id, event: event.id, tickets: 3, totalPrice: 1500, bookedAt: daysFromNow(-1) });
+    await Booking.create({ user: other.id, event: event.id, tickets: 5, totalPrice: 2500 });
+
+    const res = await request(app).get("/api/bookings/me").set("Authorization", user.authHeader);
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((b) => b.tickets)).toEqual([3, 1]);
+    expect(res.body[0].event).toMatchObject({
+      code: "ROCK-01",
+      name: "Rock Night",
+      venue: "City Arena",
+      category: "concert",
+      date: event.date.toISOString(),
+    });
+  });
+
+  it("[BKG-7] returns an empty list when I have no bookings", async () => {
+    const res = await request(app).get("/api/bookings/me").set("Authorization", user.authHeader);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("[AUTH-6] returns 401 without a token", async () => {
+    const res = await request(app).get("/api/bookings/me");
+    expect(res.status).toBe(401);
+  });
+});
