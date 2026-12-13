@@ -12,3 +12,12 @@ exports.listEvents = async (req, res) => {
 exports.searchEvents = async (req, res) => {
   res.status(200).json(await eventService.searchEvents(req.query));
 };
+
+exports.updateEvent = async (req, res) => {
+  res.status(200).json(await eventService.updateEvent(req.params.id, req.body));
+};
+
+exports.deleteEvent = async (req, res) => {
+  await eventService.deleteEvent(req.params.id);
+  res.status(204).send();
+};

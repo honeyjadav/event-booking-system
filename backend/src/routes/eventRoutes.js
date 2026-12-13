@@ -5,10 +5,12 @@ const requireRole = require("../middleware/requireRole");
 
 const router = express.Router();
 
-router.use(authenticate); // every events route needs a valid token
+router.use(authenticate);
 
-router.post("/", requireRole("admin"), eventController.createEvent);
-router.get("/search", eventController.searchEvents);
+router.get("/search", eventController.searchEvents); // keep above any "/:id" route
 router.get("/", eventController.listEvents);
+router.post("/", requireRole("admin"), eventController.createEvent);
+router.put("/:id", requireRole("admin"), eventController.updateEvent);
+router.delete("/:id", requireRole("admin"), eventController.deleteEvent);
 
 module.exports = router;
