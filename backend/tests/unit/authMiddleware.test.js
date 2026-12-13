@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const authenticate = require("../../src/middleware/authenticate");
+const requireRole = require("../../src/middleware/requireRole");
 
 const tokenFor = (payload = { id: "u1", role: "user" }, secret = process.env.JWT_SECRET, options = {}) =>
   jwt.sign(payload, secret, options);
@@ -56,5 +57,38 @@ describe("authenticate", () => {
     const { req, next } = run({ authorization: `Bearer ${tokenFor({ id: "u1", role: "admin" })}` });
     expect(req.user).toEqual({ id: "u1", role: "admin" });
     expect(next).toHaveBeenCalledWith(); // called with no error
+  });
+});
+
+describe("requireRole", () => {
+  const runRole = (roles, user) => {
+    const req = { user };
+    const next = jest.fn();
+    requireRole(...roles)(req, {}, next);
+    return next;
+  };
+
+  it("[AUTH-7] continues when the user has the required role", () => {
+    const next = runRole(["admin"], { id: "u1", role: "admin" });
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it("[AUTH-7] returns 403 FORBIDDEN when the user has a different role", () => {
+    const next = runRole(["admin"], { id: "u1", role: "user" });
+    expect(next).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 403, code: "FORBIDDEN" })
+    );
+  });
+
+  it("[AUTH-7] accepts any one of several allowed roles", () => {
+    const next = runRole(["admin", "user"], { id: "u1", role: "user" });
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it("[AUTH-7] returns 401 UNAUTHORIZED if used before authenticate (no req.user)", () => {
+    const next = runRole(["admin"], undefined);
+    expect(next).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 401, code: "UNAUTHORIZED" })
+    );
   });
 });
