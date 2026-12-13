@@ -18,3 +18,34 @@ describe("authService.register", () => {
     expect(saved.password).not.toBe("secret123");
   });
 });
+
+describe("authService.register validation", () => {
+  const valid = { name: "Asha", email: "asha@test.com", password: "secret123" };
+
+  it.each([
+    ["name", { ...valid, name: "" }],
+    ["name", { ...valid, name: undefined }],
+    ["email", { ...valid, email: "not-an-email" }],
+    ["email", { ...valid, email: undefined }],
+    ["password", { ...valid, password: "short" }],
+    ["password", { ...valid, password: undefined }],
+  ])("[AUTH-2] rejects an invalid %s", async (field, input) => {
+    await expect(authService.register(input)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "VALIDATION_ERROR",
+      details: expect.arrayContaining([expect.objectContaining({ field })]),
+    });
+  });
+
+  it("[AUTH-2] reports every bad field and saves nothing", async () => {
+    await expect(authService.register({})).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      details: expect.arrayContaining([
+        expect.objectContaining({ field: "name" }),
+        expect.objectContaining({ field: "email" }),
+        expect.objectContaining({ field: "password" }),
+      ]),
+    });
+    expect(await User.countDocuments()).toBe(0);
+  });
+});
