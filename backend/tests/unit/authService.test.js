@@ -49,3 +49,15 @@ describe("authService.register validation", () => {
     expect(await User.countDocuments()).toBe(0);
   });
 });
+
+describe("authService.register duplicate email", () => {
+  it("[AUTH-3] rejects a duplicate email, ignoring letter case", async () => {
+    await authService.register({ name: "Asha", email: "asha@test.com", password: "secret123" });
+
+    await expect(
+      authService.register({ name: "Other", email: "ASHA@test.com", password: "secret123" })
+    ).rejects.toMatchObject({ statusCode: 409, code: "EMAIL_TAKEN" });
+
+    expect(await User.countDocuments()).toBe(1);
+  });
+});
