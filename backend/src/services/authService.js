@@ -29,4 +29,9 @@ async function register(input) {
   return { user: toPublic(user), token: signToken(user) };
 }
 
-module.exports = { register, signToken, toPublic };
+async function login({ email }) {
+  const user = await User.findOne({ email: email.trim().toLowerCase() });
+  return { user: toPublic(user), token: signToken(user) };
+}
+
+module.exports = { register, login, signToken, toPublic };
