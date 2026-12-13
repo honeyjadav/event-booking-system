@@ -122,3 +122,38 @@ describe("eventService.createEvent duplicate code", () => {
     expect(await Event.countDocuments()).toBe(2);
   });
 });
+
+describe("eventService.listUpcoming", () => {
+  it("[EVT-4] returns only events that have not started", async () => {
+    await Event.create([
+      buildEvent({ code: "PAST", date: daysFromNow(-1) }),
+      buildEvent({ code: "FUTURE", date: daysFromNow(1) }),
+    ]);
+
+    const events = await eventService.listUpcoming();
+
+    expect(events.map((e) => e.code)).toEqual(["FUTURE"]);
+  });
+
+  it("[EVT-4] sorts by date, soonest first", async () => {
+    await Event.create([
+      buildEvent({ code: "C", date: daysFromNow(5) }),
+      buildEvent({ code: "A", date: daysFromNow(1) }),
+      buildEvent({ code: "B", date: daysFromNow(3) }),
+    ]);
+
+    const events = await eventService.listUpcoming();
+
+    expect(events.map((e) => e.code)).toEqual(["A", "B", "C"]);
+  });
+
+  it("[EVT-4] still lists sold-out events", async () => {
+    await Event.create(buildEvent({ code: "FULL", seatsAvailable: 0 }));
+    const events = await eventService.listUpcoming();
+    expect(events.map((e) => e.code)).toEqual(["FULL"]);
+  });
+
+  it("[EVT-4] returns an empty array when nothing is upcoming", async () => {
+    expect(await eventService.listUpcoming()).toEqual([]);
+  });
+});
