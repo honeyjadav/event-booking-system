@@ -155,3 +155,45 @@ describe("bookEvent under load", () => {
     expect(await seatsOf(event.id)).toBe(100);
   });
 });
+
+describe("bookingService.getMyBookings", () => {
+  const record = (user, overrides = {}) =>
+    Booking.create({ user: user.id, event: event.id, tickets: 1, totalPrice: 500, ...overrides });
+
+  it("[BKG-7] returns only the user's own bookings, newest first", async () => {
+    const other = await createUser("other@test.com");
+    const older = await record(buyer, { bookedAt: daysFromNow(-2) });
+    const newer = await record(buyer, { bookedAt: daysFromNow(-1) });
+    await record(other);
+
+    const bookings = await bookingService.getMyBookings(buyer.id);
+
+    expect(bookings.map((b) => b.id)).toEqual([newer.id, older.id]);
+  });
+
+  it("[BKG-7] includes cancelled bookings", async () => {
+    await record(buyer, { status: "cancelled" });
+    const bookings = await bookingService.getMyBookings(buyer.id);
+    expect(bookings.map((b) => b.status)).toEqual(["cancelled"]);
+  });
+
+  it("[BKG-7] includes basic event details but not price or seats", async () => {
+    await record(buyer);
+
+    const [booking] = await bookingService.getMyBookings(buyer.id);
+
+    expect(booking.event).toMatchObject({
+      code: "ROCK-01",
+      name: "Rock Night",
+      venue: "City Arena",
+      category: "concert",
+    });
+    expect(booking.event.date).toEqual(event.date);
+    expect(booking.event.price).toBeUndefined();
+    expect(booking.event.seatsAvailable).toBeUndefined();
+  });
+
+  it("[BKG-7] returns an empty array when the user has no bookings", async () => {
+    expect(await bookingService.getMyBookings(buyer.id)).toEqual([]);
+  });
+});
