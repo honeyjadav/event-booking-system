@@ -31,3 +31,49 @@ describe("POST /api/auth/register", () => {
     expect(res.body.user.role).toBe("user");
   });
 });
+
+describe("POST /api/auth/register errors", () => {
+  it("[AUTH-2] returns 400 in the standard error format", async () => {
+    const res = await request(app).post("/api/auth/register").send({ email: "bad" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: expect.any(String),
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: "name" }),
+          expect.objectContaining({ field: "email" }),
+          expect.objectContaining({ field: "password" }),
+        ]),
+      },
+    });
+  });
+
+  it("[AUTH-2] returns 400 when no body is sent at all", async () => {
+    const res = await request(app).post("/api/auth/register");
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("[AUTH-2] returns 400 for malformed JSON", async () => {
+    const res = await request(app)
+      .post("/api/auth/register")
+      .set("Content-Type", "application/json")
+      .send("{ not valid json");
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("[AUTH-3] returns 409 EMAIL_TAKEN for a duplicate email", async () => {
+    await request(app).post("/api/auth/register").send(validUser);
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({ ...validUser, email: "ASHA@test.com" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("EMAIL_TAKEN");
+    expect(res.body.error.details).toEqual([]);
+  });
+});
