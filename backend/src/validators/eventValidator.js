@@ -3,6 +3,9 @@ const Event = require("../models/Event");
 
 const isNonEmptyString = (v) => typeof v === "string" && v.trim() !== "";
 
+// seatsAvailable is deliberately missing: seats change only through book, cancel and add-seats
+const UPDATABLE_FIELDS = ["code", "name", "venue", "category", "date", "price"];
+
 // Only ISO strings (or Date objects). "12/25/2026" is ambiguous between countries, so it is rejected.
 const isValidDate = (v) =>
   (v instanceof Date || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v))) &&
@@ -105,4 +108,14 @@ function parseSearchFilters(query = {}) {
   return filters;
 }
 
-module.exports = { validateNewEvent, parseSearchFilters, FIELD_RULES };
+/** Validates only the fields that were sent. */
+function validateEventUpdate(input = {}) {
+  const details = UPDATABLE_FIELDS
+    .filter((field) => input[field] !== undefined)
+    .filter((field) => !FIELD_RULES[field].valid(input[field]))
+    .map((field) => ({ field, message: FIELD_RULES[field].message }));
+
+  if (details.length > 0) throw new AppError(400, "VALIDATION_ERROR", "Invalid event data", details);
+}
+
+module.exports = { validateNewEvent, validateEventUpdate, parseSearchFilters, UPDATABLE_FIELDS, FIELD_RULES };

@@ -1,7 +1,8 @@
 const Event = require("../models/Event");
 const AppError = require("../utils/AppError");
 const { isDuplicateKeyError } = require("../utils/mongoErrors")
-const { validateNewEvent, parseSearchFilters } = require("../validators/eventValidator");
+const { validateNewEvent,validateEventUpdate, parseSearchFilters, UPDATABLE_FIELDS } = require("../validators/eventValidator");
+const { assertValidId } = require("../utils/objectId");
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -42,5 +43,25 @@ async function searchEvents(query = {}) {
 
 const listUpcoming = () => searchEvents();
 
+async function updateEvent(id, input = {}) {
+  assertValidId(id);
+  validateEventUpdate(input);
 
-module.exports = { createEvent, listUpcoming, searchEvents };
+  const event = await Event.findById(id);
+  if (!event) throw new AppError(404, "EVENT_NOT_FOUND", "Event not found");
+
+  for (const field of UPDATABLE_FIELDS) {
+    if (input[field] !== undefined) event.set(field, input[field]);
+  }
+
+  try {
+    return await event.save(); // runs the schema setters (trim, uppercase) and validators
+  } catch (err) {
+    if (isDuplicateKeyError(err)) {
+      throw new AppError(409, "DUPLICATE_EVENT_CODE", "An event with this code already exists");
+    }
+    throw err;
+  }
+}
+
+module.exports = { createEvent, listUpcoming, searchEvents, updateEvent };
