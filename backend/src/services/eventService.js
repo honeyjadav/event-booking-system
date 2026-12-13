@@ -78,4 +78,18 @@ async function deleteEvent(id) {
   await event.deleteOne();
 }
 
-module.exports = { createEvent, listUpcoming, searchEvents, updateEvent, deleteEvent };
+async function addSeats(id, seats) {
+  assertValidId(id);
+  if (!Number.isInteger(seats) || seats < 1) {
+    throw new AppError(400, "VALIDATION_ERROR", "Invalid seat count", [
+      { field: "seats", message: "Seats must be a whole number of 1 or more" },
+    ]);
+  }
+
+  // $inc is atomic: the database does the addition, so parallel requests can't overwrite each other
+  const event = await Event.findByIdAndUpdate(id, { $inc: { seatsAvailable: seats } }, { new: true });
+  if (!event) throw eventNotFound();
+  return event;
+}
+
+module.exports = { createEvent, listUpcoming, searchEvents, updateEvent, deleteEvent, addSeats, findEventOrThrow };
