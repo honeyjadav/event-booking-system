@@ -68,3 +68,25 @@ describe("bookEvent ticket count", () => {
     }
   );
 });
+
+describe("bookEvent seat limit", () => {
+  it("[BKG-4] rejects more tickets than seats with 409 and changes nothing", async () => {
+    const small = await Event.create(buildEvent({ code: "SMALL", seatsAvailable: 3 }));
+
+    await expect(bookingService.bookEvent(buyer.id, small.id, 4)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "NOT_ENOUGH_SEATS",
+    });
+    expect(await seatsOf(small.id)).toBe(3);
+    expect(await Booking.countDocuments()).toBe(0);
+  });
+
+  it("[BKG-4] rejects any booking of a sold-out event", async () => {
+    const soldOut = await Event.create(buildEvent({ code: "FULL", seatsAvailable: 0 }));
+
+    await expect(bookingService.bookEvent(buyer.id, soldOut.id, 1)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "NOT_ENOUGH_SEATS",
+    });
+  });
+});
