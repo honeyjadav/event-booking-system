@@ -8,5 +8,6 @@ const router = express.Router();
 router.use(authenticate); // every events route needs a valid token
 
 router.post("/", requireRole("admin"), eventController.createEvent);
+router.get("/", eventController.listEvents);
 
 module.exports = router;
