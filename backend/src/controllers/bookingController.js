@@ -9,3 +9,7 @@ exports.bookEvent = async (req, res) => {
 exports.getMyBookings = async (req, res) => {
   res.status(200).json(await bookingService.getMyBookings(req.user.id));
 };
+
+exports.cancelBooking = async (req, res) => {
+  res.status(200).json(await bookingService.cancelBooking(req.user.id, req.params.id));
+};
