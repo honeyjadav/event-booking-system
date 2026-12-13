@@ -3,7 +3,7 @@ const db = require("../helpers/db");
 const app = require("../../src/app");
 const Event = require("../../src/models/Event");
 const User = require("../../src/models/User");
-const { buildEvent } = require("../helpers/factories");
+const { buildEvent, daysFromNow } = require("../helpers/factories");
 const { createUserWithToken } = require("../helpers/auth");
 
 let admin;
@@ -84,5 +84,25 @@ describe("POST /api/events", () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("DUPLICATE_EVENT_CODE");
+  });
+});
+
+describe("GET /api/events", () => {
+  it("[EVT-4] returns upcoming events for a logged-in user", async () => {
+    await Event.create([
+      buildEvent({ code: "PAST", date: daysFromNow(-1) }),
+      buildEvent({ code: "LATER", date: daysFromNow(5) }),
+      buildEvent({ code: "SOON", date: daysFromNow(1) }),
+    ]);
+
+    const res = await request(app).get("/api/events").set("Authorization", user.authHeader);
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((e) => e.code)).toEqual(["SOON", "LATER"]);
+  });
+
+  it("[AUTH-6] returns 401 without a token", async () => {
+    const res = await request(app).get("/api/events");
+    expect(res.status).toBe(401);
   });
 });
