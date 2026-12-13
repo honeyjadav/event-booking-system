@@ -44,3 +44,55 @@ describe("eventService.createEvent", () => {
     expect(json.__v).toBeUndefined();
   });
 });
+
+describe("eventService.createEvent validation", () => {
+  it.each([
+    ["code", { code: "" }],
+    ["code", { code: "   " }],
+    ["code", { code: undefined }],
+    ["name", { name: "" }],
+    ["venue", { venue: undefined }],
+    ["category", { category: "party" }],
+    ["category", { category: undefined }],
+    ["date", { date: "not-a-date" }],
+    ["date", { date: "12/25/2026" }], // ambiguous format, so only ISO strings are accepted
+    ["date", { date: undefined }],
+    ["price", { price: -1 }],
+    ["price", { price: "100" }],
+    ["price", { price: NaN }],
+    ["price", { price: undefined }],
+    ["seatsAvailable", { seatsAvailable: -1 }],
+    ["seatsAvailable", { seatsAvailable: 2.5 }],
+    ["seatsAvailable", { seatsAvailable: "10" }],
+    ["seatsAvailable", { seatsAvailable: undefined }],
+  ])("[EVT-3] rejects an invalid %s", async (field, override) => {
+    await expect(eventService.createEvent(buildEvent(override))).rejects.toMatchObject({
+      statusCode: 400,
+      code: "VALIDATION_ERROR",
+      details: expect.arrayContaining([expect.objectContaining({ field })]),
+    });
+    expect(await Event.countDocuments()).toBe(0);
+  });
+
+  it("[EVT-3] reports every bad field at once", async () => {
+    await expect(eventService.createEvent({})).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      details: expect.arrayContaining(
+        ["code", "name", "venue", "category", "date", "price", "seatsAvailable"].map((field) =>
+          expect.objectContaining({ field })
+        )
+      ),
+    });
+  });
+
+  // Boundary guards: these already pass, and they stop a future change from being too strict
+  it("[EVT-3] allows a free event (price 0) and a zero-seat event", async () => {
+    const event = await eventService.createEvent(buildEvent({ price: 0, seatsAvailable: 0 }));
+    expect(event).toMatchObject({ price: 0, seatsAvailable: 0 });
+  });
+
+  it("[EVT-3] accepts an ISO date string", async () => {
+    const event = await eventService.createEvent(buildEvent({ date: "2030-05-01T18:30:00.000Z" }));
+    expect(event.date.toISOString()).toBe("2030-05-01T18:30:00.000Z");
+  });
+});
