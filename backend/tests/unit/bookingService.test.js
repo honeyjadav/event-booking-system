@@ -53,3 +53,18 @@ describe("bookingService.bookEvent", () => {
     expect(saved.totalPrice).toBe(1000);
   });
 });
+
+describe("bookEvent ticket count", () => {
+  it.each([[undefined], [null], [0], [-1], [1.5], ["2"], ["abc"], [NaN]])(
+    "[BKG-3] rejects tickets = %p with 400 and changes nothing",
+    async (tickets) => {
+      await expect(bookingService.bookEvent(buyer.id, event.id, tickets)).rejects.toMatchObject({
+        statusCode: 400,
+        code: "VALIDATION_ERROR",
+        details: [expect.objectContaining({ field: "tickets" })],
+      });
+      expect(await seatsOf(event.id)).toBe(100);
+      expect(await Booking.countDocuments()).toBe(0);
+    }
+  );
+});
