@@ -21,3 +21,7 @@ exports.deleteEvent = async (req, res) => {
   await eventService.deleteEvent(req.params.id);
   res.status(204).send();
 };
+
+exports.addSeats = async (req, res) => {
+  res.status(200).json(await eventService.addSeats(req.params.id, req.body?.seats));
+};

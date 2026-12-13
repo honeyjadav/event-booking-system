@@ -247,3 +247,56 @@ describe("DELETE /api/events/:id", () => {
     expect(res.body.error.code).toBe("EVENT_NOT_FOUND");
   });
 });
+
+describe("POST /api/events/:id/add-seats", () => {
+  let event;
+  beforeEach(async () => {
+    event = await Event.create(buildEvent({ seatsAvailable: 100 }));
+  });
+
+  it("[EVT-8] returns 200 with the increased seat count for an admin", async () => {
+    const res = await request(app)
+      .post(`/api/events/${event.id}/add-seats`)
+      .set("Authorization", admin.authHeader)
+      .send({ seats: 50 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: event.id, seatsAvailable: 150 });
+  });
+
+  it("[EVT-8] returns 400 for invalid seats, and for a missing body", async () => {
+    const invalid = await request(app)
+      .post(`/api/events/${event.id}/add-seats`)
+      .set("Authorization", admin.authHeader)
+      .send({ seats: 0 });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe("VALIDATION_ERROR");
+
+    const noBody = await request(app)
+      .post(`/api/events/${event.id}/add-seats`)
+      .set("Authorization", admin.authHeader);
+    expect(noBody.status).toBe(400);
+  });
+
+  it("[AUTH-7] returns 403 for a normal user", async () => {
+    const res = await request(app)
+      .post(`/api/events/${event.id}/add-seats`)
+      .set("Authorization", user.authHeader)
+      .send({ seats: 50 });
+    expect(res.status).toBe(403);
+  });
+
+  it("[AUTH-6] returns 401 without a token", async () => {
+    const res = await request(app).post(`/api/events/${event.id}/add-seats`).send({ seats: 50 });
+    expect(res.status).toBe(401);
+  });
+
+  it("[EVT-8] returns 404 for an unknown event", async () => {
+    const res = await request(app)
+      .post("/api/events/64b64c4f9d1e8a0012345678/add-seats")
+      .set("Authorization", admin.authHeader)
+      .send({ seats: 5 });
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("EVENT_NOT_FOUND");
+  });
+});

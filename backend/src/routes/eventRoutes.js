@@ -12,5 +12,6 @@ router.get("/", eventController.listEvents);
 router.post("/", requireRole("admin"), eventController.createEvent);
 router.put("/:id", requireRole("admin"), eventController.updateEvent);
 router.delete("/:id", requireRole("admin"), eventController.deleteEvent);
+router.post("/:id/add-seats", requireRole("admin"), eventController.addSeats);
 
 module.exports = router;
