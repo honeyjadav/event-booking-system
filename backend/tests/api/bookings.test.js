@@ -125,3 +125,67 @@ describe("GET /api/bookings/me", () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("POST /api/bookings/:id/cancel", () => {
+  let booking;
+  beforeEach(async () => {
+    const res = await book(event.id, { tickets: 2 }); // seats: 100 -> 98
+    booking = res.body;
+  });
+
+  const cancel = (id, header = user.authHeader) =>
+    request(app).post(`/api/bookings/${id}/cancel`).set("Authorization", header);
+
+  it("[BKG-10] returns 200 with the cancelled booking and restores the seats", async () => {
+    const res = await cancel(booking.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: booking.id, status: "cancelled" });
+    expect(res.body.cancelledAt).toEqual(expect.any(String));
+    expect(await seatsOf(event.id)).toBe(100);
+  });
+
+  it("[BKG-10] returns 409 ALREADY_CANCELLED the second time", async () => {
+    await cancel(booking.id);
+    const res = await cancel(booking.id);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("ALREADY_CANCELLED");
+    expect(await seatsOf(event.id)).toBe(100);
+  });
+
+  it("[BKG-8] returns 403 NOT_BOOKING_OWNER for another user", async () => {
+    const other = await createUserWithToken("admin"); // even an admin cannot cancel someone else's booking
+
+    const res = await cancel(booking.id, other.authHeader);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("NOT_BOOKING_OWNER");
+    expect(await seatsOf(event.id)).toBe(98);
+  });
+
+  it("[BKG-9] returns 409 EVENT_STARTED after the event has started", async () => {
+    await Event.updateOne({ _id: event._id }, { date: daysFromNow(-1) });
+
+    const res = await cancel(booking.id);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("EVENT_STARTED");
+    expect(await seatsOf(event.id)).toBe(98);
+  });
+
+  it("[BKG-8] returns 404 for an unknown booking and 400 for a malformed id", async () => {
+    const unknown = await cancel("64b64c4f9d1e8a0012345678");
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.error.code).toBe("BOOKING_NOT_FOUND");
+
+    const malformed = await cancel("abc");
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error.code).toBe("INVALID_ID");
+  });
+
+  it("[AUTH-6] returns 401 without a token", async () => {
+    const res = await request(app).post(`/api/bookings/${booking.id}/cancel`);
+    expect(res.status).toBe(401);
+  });
+});

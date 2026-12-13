@@ -61,6 +61,10 @@ const getMyBookings = (userId) =>
     .populate("event", "code name venue category date");
 
 
+/**
+ * Cancels a booking. The status flip is ONE atomic update that only matches a
+ * confirmed booking, so seats go back exactly once, even if the user double-clicks.
+ */
 async function cancelBooking(userId, bookingId) {
   assertValidId(bookingId);
 
@@ -69,17 +73,32 @@ async function cancelBooking(userId, bookingId) {
   if (booking.user.toString() !== String(userId)) {
     throw new AppError(403, "NOT_BOOKING_OWNER", "You can only cancel your own bookings");
   }
+  if (booking.status === "cancelled") throw alreadyCancelled();
 
   const event = await eventService.findEventOrThrow(booking.event.toString());
   if (event.date <= new Date()) {
     throw new AppError(409, "EVENT_STARTED", "This event has already started");
   }
 
-  booking.status = "cancelled";
-  booking.cancelledAt = new Date();
-  await booking.save();
-  await releaseSeats(booking.event, booking.tickets);
-  return booking;
+  const cancelled = await Booking.findOneAndUpdate(
+    { _id: bookingId, status: "confirmed" },
+    { status: "cancelled", cancelledAt: new Date() },
+    { new: true }
+  );
+  if (!cancelled) throw alreadyCancelled(); // another request cancelled it a moment ago
+
+  try {
+    await releaseSeats(booking.event, booking.tickets);
+  } catch (err) {
+    // Seats were not returned, so undo the cancellation to keep the data consistent
+    await Booking.updateOne(
+      { _id: bookingId },
+      { $set: { status: "confirmed" }, $unset: { cancelledAt: 1 } }
+    );
+    throw err;
+  }
+  return cancelled;
 }
 
+const alreadyCancelled = () => new AppError(409, "ALREADY_CANCELLED", "This booking is already cancelled");
 module.exports = { bookEvent, getMyBookings, cancelBooking };
