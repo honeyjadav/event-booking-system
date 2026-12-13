@@ -1,6 +1,7 @@
 const db = require("../helpers/db");
 const User = require("../../src/models/User");
 const authService = require("../../src/services/authService");
+const jwt = require("jsonwebtoken");
 
 beforeAll(async () => { await db.connect(); await User.init(); });
 afterEach(db.clear);
@@ -59,5 +60,31 @@ describe("authService.register duplicate email", () => {
     ).rejects.toMatchObject({ statusCode: 409, code: "EMAIL_TAKEN" });
 
     expect(await User.countDocuments()).toBe(1);
+  });
+});
+
+describe("authService.login", () => {
+  beforeEach(async () => {
+    await authService.register({ name: "Asha", email: "asha@test.com", password: "secret123" });
+  });
+
+  it("[AUTH-4] returns a token and the public user for valid credentials", async () => {
+    const { user, token } = await authService.login({
+      email: "asha@test.com",
+      password: "secret123",
+    });
+
+    expect(user).toMatchObject({ email: "asha@test.com", role: "user" });
+    expect(user.password).toBeUndefined();
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    expect(payload).toMatchObject({ id: user.id, role: "user" });
+  });
+
+  it("[AUTH-4] ignores letter case and spaces in the email", async () => {
+    const { user } = await authService.login({
+      email: "  ASHA@Test.com ",
+      password: "secret123",
+    });
+    expect(user.email).toBe("asha@test.com");
   });
 });
