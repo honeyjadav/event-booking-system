@@ -3,6 +3,7 @@ const AppError = require("../utils/AppError");
 const { isDuplicateKeyError } = require("../utils/mongoErrors")
 const { validateNewEvent,validateEventUpdate, parseSearchFilters, UPDATABLE_FIELDS } = require("../validators/eventValidator");
 const { assertValidId } = require("../utils/objectId");
+const Booking = require("../models/Booking");
 
 const eventNotFound = () => new AppError(404, "EVENT_NOT_FOUND", "Event not found");
 const duplicateCode = () => new AppError(409, "DUPLICATE_EVENT_CODE", "An event with this code already exists");
@@ -75,6 +76,11 @@ async function updateEvent(id, input = {}) {
 
 async function deleteEvent(id) {
   const event = await findEventOrThrow(id);
+
+  // Cancelled bookings don't block deletion; confirmed ones would be left pointing at nothing
+  if (await Booking.exists({ event: event._id, status: "confirmed" })) {
+    throw new AppError(409, "EVENT_HAS_BOOKINGS", "Cannot delete an event that has confirmed bookings");
+  }
   await event.deleteOne();
 }
 
