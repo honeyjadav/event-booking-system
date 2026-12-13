@@ -7,6 +7,7 @@ const Booking = require("../models/Booking");
 
 const eventNotFound = () => new AppError(404, "EVENT_NOT_FOUND", "Event not found");
 const duplicateCode = () => new AppError(409, "DUPLICATE_EVENT_CODE", "An event with this code already exists");
+const eventHasBookings = () => new AppError(409, "EVENT_HAS_BOOKINGS", "Cannot delete an event with confirmed bookings");
 
 /** Validates the id and returns the event, or throws 400 / 404. */
 async function findEventOrThrow(id) {
@@ -76,10 +77,10 @@ async function updateEvent(id, input = {}) {
 
 async function deleteEvent(id) {
   const event = await findEventOrThrow(id);
-
-  // Cancelled bookings don't block deletion; confirmed ones would be left pointing at nothing
-  if (await Booking.exists({ event: event._id, status: "confirmed" })) {
-    throw new AppError(409, "EVENT_HAS_BOOKINGS", "Cannot delete an event that has confirmed bookings");
+  // Check if the event has any confirmed bookings
+  const confirmedBookings = await Booking.countDocuments({ event: id, status: "confirmed" });
+  if (confirmedBookings > 0) {
+    throw eventHasBookings();
   }
   await event.deleteOne();
 }
