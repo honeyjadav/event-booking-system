@@ -6,6 +6,7 @@ const User = require("../../src/models/User");
 const { buildEvent, daysFromNow } = require("../helpers/factories");
 const { createUserWithToken } = require("../helpers/auth");
 const { seedSearchEvents } = require("../helpers/seed");
+const Booking = require("../../src/models/Booking");
 
 let admin;
 let user;
@@ -245,6 +246,18 @@ describe("DELETE /api/events/:id", () => {
       .set("Authorization", admin.authHeader);
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe("EVENT_NOT_FOUND");
+  });
+
+    it("[EVT-7] returns 409 EVENT_HAS_BOOKINGS when the event has confirmed bookings", async () => {
+    await Booking.create({ user: user.user.id, event: event.id, tickets: 1, totalPrice: 500 });
+
+    const res = await request(app)
+      .delete(`/api/events/${event.id}`)
+      .set("Authorization", admin.authHeader);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("EVENT_HAS_BOOKINGS");
+    expect(await Event.countDocuments()).toBe(1);
   });
 });
 

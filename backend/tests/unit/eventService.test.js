@@ -4,6 +4,7 @@ const Event = require("../../src/models/Event");
 const eventService = require("../../src/services/eventService");
 const { seedSearchEvents } = require("../helpers/seed");
 const mongoose = require("mongoose");
+const Booking = require("../../src/models/Booking");
 
 beforeAll(async () => {
   await db.connect();
@@ -334,6 +335,33 @@ describe("eventService.deleteEvent", () => {
       statusCode: 400,
       code: "INVALID_ID",
     });
+  });
+
+    it("[EVT-7] refuses to delete an event that has confirmed bookings", async () => {
+    const event = await eventService.createEvent(buildEvent());
+    await Booking.create({ user: new mongoose.Types.ObjectId(), event: event.id, tickets: 1, totalPrice: 500 });
+
+    await expect(eventService.deleteEvent(event.id)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "EVENT_HAS_BOOKINGS",
+    });
+    expect(await Event.countDocuments()).toBe(1);
+  });
+
+  // Guard: cancelled bookings must not block deletion (this one passes already)
+  it("[EVT-7] still deletes an event whose bookings are all cancelled", async () => {
+    const event = await eventService.createEvent(buildEvent());
+    await Booking.create({
+      user: new mongoose.Types.ObjectId(),
+      event: event.id,
+      tickets: 1,
+      totalPrice: 500,
+      status: "cancelled",
+    });
+
+    await eventService.deleteEvent(event.id);
+
+    expect(await Event.countDocuments()).toBe(0);
   });
 });
 
