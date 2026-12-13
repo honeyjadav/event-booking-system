@@ -3,6 +3,7 @@ const { buildEvent, daysFromNow } = require("../helpers/factories");
 const Event = require("../../src/models/Event");
 const eventService = require("../../src/services/eventService");
 const { seedSearchEvents } = require("../helpers/seed");
+const mongoose = require("mongoose");
 
 beforeAll(async () => {
   await db.connect();
@@ -234,6 +235,79 @@ describe("eventService.searchEvents", () => {
       statusCode: 400,
       code: "VALIDATION_ERROR",
       details: expect.arrayContaining([expect.objectContaining({ field })]),
+    });
+  });
+});
+
+describe("eventService.updateEvent", () => {
+  let event;
+  beforeEach(async () => {
+    event = await eventService.createEvent(buildEvent());
+  });
+
+  it("[EVT-6] changes only the fields that were sent", async () => {
+    const updated = await eventService.updateEvent(event.id, { name: "Rock Night 2", price: 650 });
+
+    expect(updated).toMatchObject({ name: "Rock Night 2", price: 650, venue: "City Arena", code: "ROCK-01" });
+    const saved = await Event.findById(event.id);
+    expect(saved).toMatchObject({ name: "Rock Night 2", price: 650 });
+  });
+
+  it("[EVT-6] ignores seatsAvailable and unknown fields", async () => {
+    const updated = await eventService.updateEvent(event.id, { seatsAvailable: 999, foo: "bar", name: "X" });
+
+    expect(updated.name).toBe("X");
+    expect(updated.seatsAvailable).toBe(100);
+    expect(updated.toJSON().foo).toBeUndefined();
+  });
+
+  it("[EVT-6] trims and uppercases a new code", async () => {
+    const updated = await eventService.updateEvent(event.id, { code: "  new-01 " });
+    expect(updated.code).toBe("NEW-01");
+  });
+
+  it("[EVT-2] allows an event to keep its own code", async () => {
+    const updated = await eventService.updateEvent(event.id, { code: "rock-01", name: "Same code" });
+    expect(updated.name).toBe("Same code");
+  });
+
+  it("[EVT-2] rejects the code of a different event with 409", async () => {
+    await eventService.createEvent(buildEvent({ code: "ROCK-02" }));
+
+    await expect(eventService.updateEvent(event.id, { code: "rock-02" })).rejects.toMatchObject({
+      statusCode: 409,
+      code: "DUPLICATE_EVENT_CODE",
+    });
+    expect((await Event.findById(event.id)).code).toBe("ROCK-01");
+  });
+
+  it.each([
+    ["code", { code: "  " }],
+    ["name", { name: "" }],
+    ["category", { category: "party" }],
+    ["price", { price: -5 }],
+    ["price", { price: null }],
+    ["date", { date: "nope" }],
+  ])("[EVT-3] rejects an invalid %s with 400", async (field, input) => {
+    await expect(eventService.updateEvent(event.id, input)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "VALIDATION_ERROR",
+      details: expect.arrayContaining([expect.objectContaining({ field })]),
+    });
+  });
+
+  it("[EVT-6] returns 404 EVENT_NOT_FOUND for an unknown id", async () => {
+    const unknownId = new mongoose.Types.ObjectId().toString();
+    await expect(eventService.updateEvent(unknownId, { name: "X" })).rejects.toMatchObject({
+      statusCode: 404,
+      code: "EVENT_NOT_FOUND",
+    });
+  });
+
+  it("[EVT-6] returns 400 INVALID_ID for a malformed id", async () => {
+    await expect(eventService.updateEvent("abc", { name: "X" })).rejects.toMatchObject({
+      statusCode: 400,
+      code: "INVALID_ID",
     });
   });
 });
