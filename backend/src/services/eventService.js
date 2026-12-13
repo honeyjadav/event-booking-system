@@ -64,4 +64,10 @@ async function updateEvent(id, input = {}) {
   }
 }
 
-module.exports = { createEvent, listUpcoming, searchEvents, updateEvent };
+async function deleteEvent(id) {
+  assertValidId(id);
+  const event = await Event.findByIdAndDelete(id);
+  if (!event) throw new AppError(404, "EVENT_NOT_FOUND", "Event not found");
+}
+
+module.exports = { createEvent, listUpcoming, searchEvents, updateEvent, deleteEvent };
